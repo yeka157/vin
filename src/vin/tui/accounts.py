@@ -82,15 +82,15 @@ async def prepare_request_credentials(owner: "VinApp") -> AccountRecord | None:
 
 
 async def logout_targets(owner: "VinApp") -> list[str]:
-    """Which accounts /logout signs out of: asks when both are signed in."""
+    """What /logout removes: asks when both a ChatGPT sign-in and an OpenRouter key exist."""
     chatgpt = bool(owner.credentials and owner.credentials.get("access_token"))
     openrouter = owner.openrouter is not None
     if chatgpt and openrouter:
         choice = await choose_or_back(
-            owner, "Sign out of",
-            [("chatgpt", "ChatGPT"), ("openrouter", "OpenRouter"), ("both", "Both")],
+            owner, "Log out",
+            [("chatgpt", "Sign out of ChatGPT"), ("openrouter", "Remove OpenRouter key")],
         )
-        return [] if choice is None else ["chatgpt", "openrouter"] if choice == "both" else [choice]
+        return [] if choice is None else [choice]
     if chatgpt or openrouter:
         return ["chatgpt" if chatgpt else "openrouter"]
     owner.transcript.append({"role": "notice", "content": "You're not signed in."})
@@ -108,7 +108,7 @@ async def run_auth_command(owner: "VinApp", text: str) -> None:
             return
         for target in targets:
             if target == "openrouter":
-                await owner.sign_out_openrouter(load_models="chatgpt" not in targets)
+                await owner.sign_out_openrouter()
             else:
                 await owner.sign_out()
 
@@ -198,9 +198,7 @@ async def sign_out(owner: "VinApp", *, announce: bool = True) -> None:
         raise asyncio.CancelledError
 
 
-async def sign_out_openrouter(
-    owner: "VinApp", *, announce: bool = True, load_models: bool = True
-) -> None:
+async def sign_out_openrouter(owner: "VinApp", *, announce: bool = True) -> None:
     delete_openrouter_account()
     owner.openrouter = None
     owner.set_models("openrouter", [])
@@ -214,7 +212,7 @@ async def sign_out_openrouter(
         )
     if announce:
         owner.transcript.append(
-            {"role": "notice", "content": "Signed out of OpenRouter."}
+            {"role": "notice", "content": "Removed the OpenRouter key."}
         )
-    if load_models and owner.selected_provider == "chatgpt":
+    if owner.selected_provider == "chatgpt":
         await owner.load_initial_model()

@@ -254,8 +254,8 @@ class VinApp:
     async def sign_out(self, *, announce: bool = True) -> None:
         return await accounts.sign_out(self, announce=announce)
 
-    async def sign_out_openrouter(self, *, announce: bool = True, load_models: bool = True) -> None:
-        return await accounts.sign_out_openrouter(self, announce=announce, load_models=load_models)
+    async def sign_out_openrouter(self, *, announce: bool = True) -> None:
+        return await accounts.sign_out_openrouter(self, announce=announce)
 
     async def chat_loop(self) -> str:
 
@@ -461,7 +461,7 @@ class VinApp:
                 "- `/settings` - Manage settings\n"
                 "- `/tasks` - View tasks from this conversation\n"
                 "- `/login` - Sign in with ChatGPT or an OpenRouter API key\n"
-                "- `/logout` - Sign out\n"
+                "- `/logout` - Sign out of ChatGPT or remove the OpenRouter key\n"
                 "- `/quit` or `/exit` - leave Vin"
             )
         elif text == "/user":

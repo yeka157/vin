@@ -388,7 +388,7 @@ class SignOutTests(unittest.IsolatedAsyncioTestCase):
         await self.vin.run_auth_command("/logout")
 
         self.inline.assert_awaited_once_with(
-            "Sign out of", [("chatgpt", "ChatGPT"), ("openrouter", "OpenRouter"), ("both", "Both")], default=None)
+            "Log out", [("chatgpt", "Sign out of ChatGPT"), ("openrouter", "Remove OpenRouter key")], default=None)
 
         self.delete.assert_called_once_with()
         self.assertIsNone(self.vin.openrouter)
@@ -396,7 +396,7 @@ class SignOutTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.vin.selected_provider, "chatgpt")
         self.load_initial.assert_awaited_once_with()
         self.assertEqual(self.vin.credentials, fixture_credentials())
-        self.assertEqual(notices(self.vin.transcript), ["Signed out of OpenRouter."])
+        self.assertEqual(notices(self.vin.transcript), ["Removed the OpenRouter key."])
 
     async def test_logout_signs_out_of_the_chosen_account_not_the_selected_provider(self) -> None:
         self.vin.credentials = fixture_credentials()
@@ -412,20 +412,12 @@ class SignOutTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((self.vin.selected_provider, self.vin.selected_model), ("openrouter", "acme/coder"))
         self.assertEqual(notices(self.vin.transcript), ["Signed out of ChatGPT."])
 
-    async def test_logout_both_signs_out_of_each_without_loading_chatgpt_models(self) -> None:
-        self.vin.credentials = fixture_credentials()
-        self.vin.selected_provider, self.vin.selected_model = "openrouter", "acme/coder"
-        self.inline.return_value = "both"
-
-        with patch.object(accounts_module, "logout_chatgpt", return_value=fixture_registration()):
-            await self.vin.run_auth_command("/logout")
-
+    async def test_with_only_one_account_logout_acts_without_a_menu(self) -> None:
+        self.vin.selected_provider = "openrouter"
+        await self.vin.run_auth_command("/logout")
+        self.inline.assert_not_awaited()
         self.delete.assert_called_once_with()
-        self.load_initial.assert_not_awaited()
-        self.assertIsNone(self.vin.openrouter)
-        self.assertEqual(self.vin.credentials, fixture_registration())
-        self.assertEqual((self.vin.selected_provider, self.vin.selected_model), (None, None))
-        self.assertEqual(notices(self.vin.transcript), ["Signed out of ChatGPT.", "Signed out of OpenRouter."])
+        self.assertEqual(notices(self.vin.transcript), ["Removed the OpenRouter key."])
 
     async def test_escape_in_the_logout_menu_signs_out_of_nothing(self) -> None:
         self.vin.credentials = fixture_credentials()
