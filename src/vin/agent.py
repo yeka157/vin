@@ -90,7 +90,7 @@ def execute_tool(
         if send is not None:
             if name == "edit" and not failed:
                 send("tool_diff", output)
-            send("tool_failed" if failed else "tool_finished", name)
+            send("tool_failed" if failed else "tool_finished", {"name": name, "output": output})
 
         return output
 
@@ -401,8 +401,9 @@ def run_task(
         or not prompt.strip()
     ):
         send("tool_started", {"name": "task", "detail": tool_detail("task", arguments)})
-        send("tool_failed", "task")
-        return "Error: task needs a description and a prompt."
+        message = "Error: task needs a description and a prompt."
+        send("tool_failed", {"name": "task", "output": message})
+        return message
 
     send(
         "tool_started",
@@ -426,13 +427,15 @@ def run_task(
             max_requests=budget,
         )
     except AgentError as error:
-        send("tool_failed", "task")
-        return f"Error: subagent failed: {error}"
+        message = f"Error: subagent failed: {error}"
+        send("tool_failed", {"name": "task", "output": message})
+        return message
 
     if history is None:
         return ""
-    send("tool_finished", "task")
-    return truncate_output(
+    answer = truncate_output(
         final_answer(history)
         or "Subagent stopped: its tool budget ran out before it wrote an answer."
     )
+    send("tool_finished", {"name": "task", "output": answer})
+    return answer

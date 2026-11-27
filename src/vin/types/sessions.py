@@ -33,6 +33,10 @@ class DecodedEntry(TypedDict, total=False):
     detail: object
     label: object
     diff: object
+    duration: object
+    output: object
+    summary: object
+    open: object
 
 
 class EncodedEntry(TypedDict, total=False):
@@ -48,6 +52,10 @@ class EncodedEntry(TypedDict, total=False):
     detail: object
     label: object
     diff: object
+    duration: object
+    output: object
+    summary: object
+    open: object
 
 
 class SavedSubagent(TypedDict):

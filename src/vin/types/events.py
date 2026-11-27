@@ -19,10 +19,17 @@ class ToolStarted(TypedDict):
 
 
 type TextEventKind = Literal["text", "tool_diff", "error", "rate_limit"]
+class ToolEnded(TypedDict):
+    """Sent when a tool call ends: the output the model sees."""
+
+    name: str
+    output: str
+
+
 type ToolEventKind = Literal["tool_started", "tool_finished", "tool_failed"]
 type ReplyEvent = (
     tuple[TextEventKind, str]
-    | tuple[ToolEventKind, ToolStarted | str]
+    | tuple[ToolEventKind, ToolStarted | ToolEnded | str]
     | tuple[Literal["usage"], TokenUsage]
     | tuple[Literal["complete"], History | None]
     | tuple[Literal["subagent"], SubagentEvent]
@@ -38,7 +45,7 @@ class EventSender(Protocol):
     @overload
     def __call__(self, kind: TextEventKind, value: str, /) -> None: ...
     @overload
-    def __call__(self, kind: ToolEventKind, value: ToolStarted | str, /) -> None: ...
+    def __call__(self, kind: ToolEventKind, value: ToolStarted | ToolEnded | str, /) -> None: ...
     @overload
     def __call__(self, kind: Literal["usage"], value: TokenUsage, /) -> None: ...
     @overload

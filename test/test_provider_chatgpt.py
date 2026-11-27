@@ -371,7 +371,7 @@ class StreamingResponseTests(unittest.TestCase):
         emitted = self.drain()
         self.assertEqual(emitted[:2], [
             ("tool_started", {"name": "read", "detail": "sample.txt"}),
-            ("tool_finished", "read"),
+            ("tool_finished", {"name": "read", "output": "contents"}),
         ])
         self.assertEqual(emitted[-1][0], "complete")
         self.assertEqual(self.closed, ["stream", "stream", "client"])

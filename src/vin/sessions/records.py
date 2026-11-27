@@ -91,7 +91,7 @@ def validate_session(record: object, project_dir: Pathish) -> None:
         ):
             raise ValueError("Invalid saved mesasge content.")
 
-        for field in ("streaming", "intermediate", "expanded", "persist", "transient"):
+        for field in ("streaming", "intermediate", "expanded", "persist", "transient", "open"):
             if (
                 field in entry
                 and type(cast(dict[str, object], entry)[field]) is not bool
@@ -111,11 +111,15 @@ def validate_session(record: object, project_dir: Pathish) -> None:
         if entry.get("status") not in ("running", "finished", "failed", "interrupted"):
             raise ValueError("Invalid saved tool status.")
 
-        for field in ("detail", "label", "diff"):
+        for field in ("detail", "label", "diff", "output", "summary"):
             if field in entry and not isinstance(
                 cast(dict[str, object], entry)[field], str
             ):
                 raise ValueError("Invalid saved tool metadata")
+
+        duration = cast(dict[str, object], entry).get("duration", 0.0)
+        if type(duration) not in (int, float) or cast(float, duration) < 0:
+            raise ValueError("Invalid saved tool metadata")
 
     subagents = record.get("subagents", [])
 

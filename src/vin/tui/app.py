@@ -152,7 +152,7 @@ class VinApp:
                     "role": "notice",
                     "transient": True,
                     "content": Text(
-                        f"{frame} Thinking… ({format_duration(elapsed)})", style="dim"
+                        f"{frame} {self.activity()} ({format_duration(elapsed)})", style="dim"
                     ),
                 }
             )
@@ -162,6 +162,12 @@ class VinApp:
         copy_to_clipboard(text)
         self.copied_until = monotonic() + 2
         self.app.invalidate()
+
+    def activity(self) -> str:
+        """What the turn is doing now: the running tool, or thinking."""
+        if self.tool_status is not None and self.tool_status[1] == "running":
+            return f"Running {self.tool_status[0]}…"
+        return "Thinking…"
 
     async def prepare_request_credentials(self) -> AccountRecord | None:
         return await accounts.prepare_request_credentials(self)

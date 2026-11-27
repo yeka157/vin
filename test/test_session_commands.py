@@ -271,7 +271,7 @@ class SessionResumeCommandTests(unittest.IsolatedAsyncioTestCase):
                          [("call_running", "interrupted", None, 40), ("call_done", "finished", 4.5, 100)])
         tool = restored_running["transcript"][2]
         self.assertEqual(tool.get("status"), "interrupted")
-        self.assertEqual(text_value(tool["content"]).plain, "● bash make test · interrupted")
+        self.assertEqual(text_value(tool["content"]).plain, "◌ bash make test · interrupted")
         self.assertEqual(restored_finished["transcript"], [{"role": "user", "content": "Find sessions."}])
 
         self.assertTrue(self.owner.checkpoint_session(force=True))

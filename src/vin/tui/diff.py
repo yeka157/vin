@@ -136,23 +136,3 @@ def print_diff(console: Console, diff: str) -> None:
         )
 
     console.print(Padding(table, (0, 0, 0, 2)))
-
-
-def format_edit_heading(path: str, diff: str) -> Text | None:
-    rows = parse_diff_rows(diff)
-
-    if rows is None:
-        return None
-
-    added = sum(1 for row in rows if row[1] == "+")
-    removed = sum(1 for row in rows if row[1] == "-")
-
-    heading = Text()
-    heading.append("● ", style="green")
-    heading.append("Edit ", style="dim")
-    heading.append(path or "file", style="bold")
-    heading.append("  ")
-    heading.append(f"+{added}", style="green")
-    heading.append(f" −{removed}", style="red")
-
-    return heading

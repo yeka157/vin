@@ -16,6 +16,7 @@ from vin.provider.events import ReplyEvents
 from vin.provider.openrouter import stream_openrouter_response
 from vin.tui.menus import task_is_cancelling
 from vin.tui.subagents import apply_subagent_event, finish_subagent
+from vin.tui.tool_rows import end_tool, interrupt_tool, start_tool
 from vin.tui.transcript import format_duration
 from vin.types.auth import AccountRecord, OpenRouterAccount
 from vin.types.settings import ReplyOptions
@@ -149,7 +150,8 @@ async def stream_reply(owner: "VinApp", text: str, *, compact_only: bool = False
             ):
                 value = event[1]
                 name = value["name"] if isinstance(value, dict) else value
-                detail = value.get("detail", "") if isinstance(value, dict) else ""
+                detail = value["detail"] if isinstance(value, dict) and "detail" in value else ""
+                output = value["output"] if isinstance(value, dict) and "output" in value else None
                 state: Literal["running", "finished", "failed"] = (
                     "running"
                     if kind == "tool_started"
@@ -161,15 +163,7 @@ async def stream_reply(owner: "VinApp", text: str, *, compact_only: bool = False
                     entry["streaming"] = False
                     entry = {"role": "assistant", "content": "", "streaming": True}
                     owner.reply_entry = entry
-                    label = f"{name} {detail}" if detail else name
-                    tool_entry = {
-                        "role": "tool",
-                        "name": name,
-                        "detail": detail,
-                        "label": label,
-                        "status": "running",
-                        "content": Text(f"● {label} · running", style="dim"),
-                    }
+                    tool_entry = start_tool(name, detail, monotonic())
                     owner.transcript.append(tool_entry)
                     if isinstance(value, dict) and "task_id" in value:
                         subagent = {
@@ -185,11 +179,11 @@ async def stream_reply(owner: "VinApp", text: str, *, compact_only: bool = False
                         }
                         owner.subagents.append(subagent)
                 elif tool_entry is not None:
-                    assert "label" in tool_entry
-                    tool_entry["status"] = state
-                    tool_entry["content"] = Text(
-                        f"● {tool_entry['label']} · {state}",
-                        style="red" if kind == "tool_failed" else "dim",
+                    end_tool(
+                        tool_entry,
+                        "failed" if kind == "tool_failed" else "finished",
+                        output,
+                        monotonic(),
                     )
                     tool_entry = None
                     if subagent is not None:
@@ -264,16 +258,10 @@ async def stream_reply(owner: "VinApp", text: str, *, compact_only: bool = False
     finally:
         cancel_event.set()
         if not completed and tool_entry is not None:
-            assert "label" in tool_entry
-            interrupted = task_is_cancelling()
             interrupted_state: Literal["interrupted", "failed"] = (
-                "interrupted" if interrupted else "failed"
+                "interrupted" if task_is_cancelling() else "failed"
             )
-            tool_entry["status"] = interrupted_state
-            tool_entry["content"] = Text(
-                f"● {tool_entry['label']} · {interrupted_state}",
-                style="yellow" if interrupted else "red",
-            )
+            interrupt_tool(tool_entry, interrupted_state, monotonic())
             if subagent is not None:
                 finish_subagent(subagent, interrupted_state)
         if not completed and events.tools_used.is_set():

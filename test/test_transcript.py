@@ -1,6 +1,7 @@
 """Transcript rendering: live activity, headings, diffs, tool groups and tool status."""
 
 import asyncio
+import re
 from collections.abc import Callable, Sequence
 from io import StringIO
 from queue import SimpleQueue
@@ -32,7 +33,7 @@ from vin.tui.app import VinApp
 from vin.tui.transcript import TranscriptControl, print_assistant_message, render_transcript
 from vin.types.auth import Credentials
 from vin.types.history import History
-from vin.types.transcript import ToolEntry, TranscriptEntry
+from vin.types.transcript import GroupHeader, ToolEntry, TranscriptEntry
 
 
 class ActivityTranscriptTests(unittest.IsolatedAsyncioTestCase):
@@ -93,9 +94,12 @@ class ActivityTranscriptTests(unittest.IsolatedAsyncioTestCase):
 
     def assert_live_tail(self, after: str, elapsed: str) -> str:
         text = self.visible()
-        self.assertEqual(text.count("Thinking…"), 1, "Keep exactly one live indicator in the transcript.")
-        self.assertIn(f"Thinking… ({elapsed})", text)
-        self.assertGreater(text.index("Thinking…"), text.index(after))
+        live = re.findall(r"(?:Thinking…|Running \w+…) \(([^)]*)\)", text)
+        self.assertEqual(len(live), 1, "Keep exactly one live indicator in the transcript.")
+        self.assertEqual(live[0], elapsed)
+        match = re.search(r"Thinking…|Running \w+…", text)
+        assert match is not None
+        self.assertGreater(match.start(), text.index(after))
         self.assertNotIn("Worked for", text, "The completed footer must not appear during work.")
         self.assertEqual(self.owner.session.default_buffer.text, "next draft")
         return text
@@ -443,8 +447,8 @@ class ToolGroupRenderingTests(unittest.TestCase):
             self.tool("bash", "python -m unittest", "running"),
         ])
         text = self.visible()
-        self.assertIn("read src/first.py · finished", text)
-        self.assertIn("bash python -m unittest · running", text)
+        self.assertIn("✓ read src/first.py", text)
+        self.assertRegex(text, r"[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] bash python -m unittest")
         self.assertGreater(text.index("Thinking…"), text.index("python -m unittest"))
         self.assertNotIn("2 tool calls", text)
 
@@ -535,7 +539,7 @@ class ToolStatusTests(unittest.IsolatedAsyncioTestCase):
         rows = [row for row in self.owner.transcript if row["role"] == "tool"]
         self.assertEqual(len(rows), 2)
         self.assertEqual([row.get("diff") for row in rows], [first, second])
-        self.assertTrue(all(str(row["content"]) == "● edit f · finished" for row in rows))
+        self.assertTrue(all(str(row["content"]).startswith("✓ edit f") for row in rows))
         answers = [row["content"] for row in self.owner.transcript if row["role"] == "assistant"]
         self.assertEqual(answers, ["Done"])
         self.assertEqual(self.owner.messages[-1]["content"], "Done")
@@ -570,7 +574,7 @@ class ToolStatusTests(unittest.IsolatedAsyncioTestCase):
                         tool_row = rows[-1]
                         self.assertEqual(tool_row.get("status"), "running")
                         self.assertIn("read", str(tool_row["content"]))
-                        self.assertIn("running", str(tool_row["content"]))
+                        self.assertTrue(str(tool_row["content"]).startswith("● read"))
                         self.assertEqual(self.owner.session.default_buffer.document, self.draft)
                         typed = Document("typing while tool runs", cursor_position=5)
                         self.owner.session.default_buffer.set_document(typed)
@@ -579,7 +583,8 @@ class ToolStatusTests(unittest.IsolatedAsyncioTestCase):
                         rows = [entry for entry in self.owner.transcript if entry["role"] == "tool"]
                         self.assertEqual(len(rows), len(previous_rows) + 1, "Update the existing row rather than appending another.")
                         self.assertIs(rows[-1], tool_row)
-                        self.assertIn(expected, str(tool_row["content"]))
+                        mark = "✓" if expected == "finished" else "✗"
+                        self.assertTrue(str(tool_row["content"]).startswith(f"{mark} read"))
                         self.assertEqual(tool_row.get("status"), expected)
                         self.assertNotIn("running", str(tool_row["content"]))
                         self.assertEqual(self.owner.session.default_buffer.document, typed)
@@ -628,7 +633,7 @@ class ToolStatusTests(unittest.IsolatedAsyncioTestCase):
                         self.assertNotIn("running", str(tool_row["content"]))
                         content = tool_row["content"]
                         assert isinstance(content, Text)
-                        self.assertEqual(content.style, "yellow")
+                        self.assertIn("yellow", [str(span.style) for span in content.spans])
                         interrupted_content = str(tool_row["content"])
                         release.set()
                         await self.wait_until(stopped.is_set)
@@ -699,10 +704,10 @@ class RenderCacheTests(unittest.TestCase):
         tool: ToolEntry = {"role": "tool", "name": "read", "status": "finished", "detail": "a.py",
                            "content": Text("● read a.py · finished")}
         entries: list[TranscriptEntry] = [tool, {"role": "assistant", "content": "Done."}]
-        headers: list[tuple[int, int, ToolEntry]] = []
+        headers: list[GroupHeader] = []
         lines = transcript.transcript_lines(entries, 80, 24, group_headers=headers)
         text = ["".join(fragment[1] for fragment in line) for line in lines]
-        self.assertEqual(headers, [(0, 1, tool)])
+        self.assertEqual(headers, [(0, 1, tool, "expanded")])
         self.assertEqual(text[0].strip(), "▸ 1 tool call · 1 finished")
         self.assertEqual(text[1], "")
         self.assertIn("Done.", text[2])

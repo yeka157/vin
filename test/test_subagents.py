@@ -115,7 +115,7 @@ class SubagentTranscriptTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rows(of=subagent), [
             ("user", "Find where sessions are saved."),
             ("assistant", "Looking."),
-            ("tool", "● edit storage.py · finished"),
+            ("tool", "✓ edit storage.py · 0.0s"),
             ("assistant", "Found it."),
         ])
         tool = subagent["transcript"][2]
@@ -127,7 +127,7 @@ class SubagentTranscriptTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((subagent["duration"], subagent["tokens"]), (5.0, 100))
 
         main = rows(self.owner.transcript)
-        self.assertIn(("tool", "● task Find sessions · finished"), main)
+        self.assertIn(("tool", "✓ task Find sessions · 5.0s"), main)
         self.assertFalse(any(text in content for _, content in main for text in ("Looking.", "Found it.", "storage.py")))
         self.assertIsNone(self.owner.last_usage)
 
@@ -197,7 +197,7 @@ class SubagentTranscriptTests(unittest.IsolatedAsyncioTestCase):
 
         subagent, = self.owner.subagents
         self.assertEqual(subagent["status"], "failed")
-        self.assertIn(("tool", "● task Find sessions · failed"), rows(self.owner.transcript))
+        self.assertIn(("tool", "✗ task Find sessions · 0.0s"), rows(self.owner.transcript))
 
     async def test_cancelling_during_a_subagent_marks_it_and_its_running_tool_interrupted(self) -> None:
         task, events = await self.start_turn()
@@ -209,7 +209,7 @@ class SubagentTranscriptTests(unittest.IsolatedAsyncioTestCase):
 
         subagent, = self.owner.subagents
         self.assertEqual((subagent["status"], subagent["duration"]), ("interrupted", 3.0))
-        self.assertEqual(rows(of=subagent)[-1], ("tool", "● bash make test · interrupted"))
+        self.assertEqual(rows(of=subagent)[-1], ("tool", "◌ bash make test · interrupted · 3.0s"))
 
     async def test_events_for_an_unknown_task_are_ignored(self) -> None:
         task, events = await self.start_turn()
@@ -238,7 +238,9 @@ class ApplySubagentEventTests(unittest.TestCase):
         for event in events:
             subagents.apply_subagent_event(subagent, event)
 
-        self.assertEqual(rows(of=subagent)[-1], ("tool", "● bash · failed"))
+        role, row = rows(of=subagent)[-1]
+        self.assertEqual(role, "tool")
+        self.assertRegex(row, r"^✗ bash · \d+\.\ds$")
         self.assertNotIn("diff", subagent["transcript"][-1])
 
     def test_text_after_finish_starts_a_new_message(self) -> None:

@@ -32,6 +32,13 @@ class ToolEntry(EntryFlags):
     detail: NotRequired[str]
     label: NotRequired[str]
     diff: NotRequired[str]
+    # Trace rows (#24): when the call started (monotonic, not saved), how long it took,
+    # the kept output, why it failed, and whether the row is open to show the output.
+    started_at: NotRequired[float]
+    duration: NotRequired[float]
+    output: NotRequired[str]
+    summary: NotRequired[str]
+    open: NotRequired[bool]
 
 
 class NoticeEntry(EntryFlags):
@@ -48,7 +55,9 @@ class ToolGroup(TypedDict):
 
 
 type GroupedEntry = TranscriptEntry | ToolGroup
-type GroupHeader = tuple[int, int, ToolEntry]
+# Screen lines [start, end) that toggle a flag on a tool entry when clicked:
+# "expanded" on a group header, "open" on a single row.
+type GroupHeader = tuple[int, int, ToolEntry, Literal["expanded", "open"]]
 
 
 class Subagent(TypedDict):

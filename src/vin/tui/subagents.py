@@ -2,9 +2,9 @@ from copy import deepcopy
 from time import monotonic
 from typing import Literal, cast
 from prompt_toolkit.formatted_text import StyleAndTextTuples
-from rich.text import Text
 from vin.types.events import ReplyEvent
 from vin.sessions.transcript import decode_transcript
+from vin.tui.tool_rows import end_tool, interrupt_tool, start_tool
 from vin.tui.transcript import format_duration
 from vin.types.sessions import SessionRecord
 from vin.types.transcript import Subagent, TranscriptEntry
@@ -28,26 +28,18 @@ def apply_subagent_event(subagent: Subagent, event: ReplyEvent) -> None:
             last["streaming"] = False
         value = event[1]
         name = value["name"] if isinstance(value, dict) else value
-        detail = value.get("detail", "") if isinstance(value, dict) else ""
-        label = f"{name} {detail}" if detail else name
-        transcript.append(
-            {
-                "role": "tool",
-                "name": name,
-                "detail": detail,
-                "label": label,
-                "status": "running",
-                "content": Text(f"● {label} · running", style="dim"),
-            }
-        )
+        detail = value["detail"] if isinstance(value, dict) and "detail" in value else ""
+        transcript.append(start_tool(name, detail, monotonic()))
     elif event[0] == "tool_finished" or event[0] == "tool_failed":
-        state = "finished" if event[0] == "tool_finished" else "failed"
+        value = event[1]
+        output = value["output"] if isinstance(value, dict) and "output" in value else None
         for entry in reversed(transcript):
             if entry["role"] == "tool" and entry["status"] == "running":
-                label = entry.get("label", entry["name"])
-                entry["status"] = state
-                entry["content"] = Text(
-                    f"● {label} · {state}", style="red" if state == "failed" else "dim"
+                end_tool(
+                    entry,
+                    "finished" if event[0] == "tool_finished" else "failed",
+                    output,
+                    monotonic(),
                 )
                 break
     elif event[0] == "tool_diff":
@@ -70,9 +62,7 @@ def finish_subagent(
     if status == "interrupted":
         for entry in subagent["transcript"]:
             if entry["role"] == "tool" and entry["status"] == "running":
-                label = entry.get("label", entry["name"])
-                entry["status"] = "interrupted"
-                entry["content"] = Text(f"● {label} · interrupted", style="yellow")
+                interrupt_tool(entry, "interrupted", monotonic())
 
 
 def restore_subagents(record: SessionRecord) -> list[Subagent]:

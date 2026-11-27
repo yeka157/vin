@@ -256,7 +256,7 @@ class AgentLoopHTTPTests(unittest.TestCase):
         self.assertTrue(any(kind == 'complete' for kind, _ in events))
 
         self.assertIn(('tool_started', {'name': 'read', 'detail': 'f'}), events)
-        self.assertIn(('tool_finished', 'read'), events)
+        self.assertIn(('tool_finished', {'name': 'read', 'output': 'tool result'}), events)
 
     def test_existing_checkpoint_does_not_prune_without_new_compaction_output(self) -> None:
         self.input = [
@@ -372,7 +372,7 @@ class AgentLoopHTTPTests(unittest.TestCase):
         self.assertRegex(str(result['output']).lower(), r'error|fail|missing')
         self.assertTrue(any(kind == 'complete' for kind, _ in events))
         self.assertIn(('tool_started', {'name': 'read', 'detail': 'f'}), events)
-        self.assertIn(('tool_failed', 'read'), events)
+        self.assertIn(('tool_failed', {'name': 'read', 'output': 'Error (ValueError): Missing file'}), events)
 
     def test_nonzero_bash_exit_reaches_model_unchanged_and_allows_a_final_answer(self) -> None:
         tool_output = 'Exit code: 7\ncommand failed'
@@ -380,8 +380,8 @@ class AgentLoopHTTPTests(unittest.TestCase):
             [completed([call('bash', '{"command":"exit 7"}')])],
             [delta('The command exited with code 7.'), completed([message('The command exited with code 7.')])],
         ], execute=lambda entries: [tool_output])
-        self.assertIn(('tool_failed', 'bash'), events)
-        self.assertNotIn(('tool_finished', 'bash'), events)
+        self.assertIn(('tool_failed', {'name': 'bash', 'output': 'Exit code: 7\ncommand failed'}), events)
+        self.assertNotIn('tool_finished', [kind for kind, *_ in events])
         result = self.requests[1]['input'][-1]
         self.assertEqual(result, {'type': 'function_call_output', 'call_id': 'call_1',
                                   'output': tool_output})

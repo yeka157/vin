@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from vin import agent
-from vin.types.events import EventSender, TextEventKind, ToolEventKind, ToolStarted, TokenUsage
+from vin.types.events import EventSender, TextEventKind, ToolEnded, ToolEventKind, ToolStarted, TokenUsage
 from vin.types.history import History
 
 
@@ -26,7 +26,7 @@ class ProviderNeutralLoopTests(unittest.TestCase):
 
         sent: list[tuple[str, object]] = []
 
-        def send(kind: TextEventKind | ToolEventKind | str, value: str | ToolStarted | TokenUsage | History | None) -> None:
+        def send(kind: TextEventKind | ToolEventKind | str, value: str | ToolStarted | ToolEnded | TokenUsage | History | None) -> None:
             sent.append((kind, value))
 
         with patch.object(agent, "execute_tool", return_value="1: hello") as execute:
@@ -105,7 +105,7 @@ class TaskToolTests(unittest.TestCase):
         self.child_seen: list[History] = []
         self.sent: list[tuple[str, object]] = []
 
-    def send(self, kind: TextEventKind | ToolEventKind | str, value: str | ToolStarted | TokenUsage | History | None) -> None:
+    def send(self, kind: TextEventKind | ToolEventKind | str, value: str | ToolStarted | ToolEnded | TokenUsage | History | None) -> None:
         self.sent.append((kind, value))
 
     def run_turn(
@@ -147,7 +147,7 @@ class TaskToolTests(unittest.TestCase):
                          [None, "function_call", "function_call_output", "message"])
         self.assertEqual(self.sent, [
             ("tool_started", STARTED),
-            ("tool_finished", "task"),
+            ("tool_finished", {"name": "task", "output": "Found it in storage.py"}),
         ])
 
     def test_subagent_events_go_to_the_sender_made_for_its_task(self) -> None:
@@ -165,7 +165,7 @@ class TaskToolTests(unittest.TestCase):
         self.run_turn([(task_call(), False), (answer("Done"), True)], child, subagent_sender=subagent_sender)
 
         self.assertEqual(tagged, [("call_task", "text", "Found it")])
-        self.assertEqual(self.sent, [("tool_started", STARTED), ("tool_finished", "task")])
+        self.assertEqual(self.sent, [("tool_started", STARTED), ("tool_finished", {"name": "task", "output": "Found it"})])
 
     def test_request_budget_defaults_to_eight_and_running_out_lets_the_parent_continue(self) -> None:
         for budget, expected in ((None, 8), (2, 2)):
@@ -179,7 +179,10 @@ class TaskToolTests(unittest.TestCase):
                 self.assertEqual(self.child_seen[-1][-1], {"role": "user", "content": agent.FINAL_REQUEST_NOTE})
                 self.assertEqual(self.task_output(),
                                  "Subagent stopped: its tool budget ran out before it wrote an answer.")
-                self.assertEqual(self.sent[-1], ("tool_finished", "task"))
+                self.assertEqual(self.sent[-1], ("tool_finished", {
+                    "name": "task",
+                    "output": "Subagent stopped: its tool budget ran out before it wrote an answer.",
+                }))
                 assert history is not None
                 self.assertEqual(history[-1], answer("Done")[0])
 

@@ -1,6 +1,7 @@
 """Transcript message rendering, viewport scrolling, and mouse handling."""
 
 from io import StringIO
+from time import monotonic
 import textwrap
 from collections.abc import Callable, Mapping, Sequence
 from types import NotImplementedType
@@ -22,7 +23,7 @@ from rich.padding import Padding
 from rich.text import Text
 
 from vin.tui.diff import print_diff as print_tool_diff
-from vin.tui.diff import format_edit_heading
+from vin.tui.tool_rows import can_open, output_text, row_text
 from vin.types.transcript import (
     GroupedEntry,
     GroupHeader,
@@ -95,20 +96,18 @@ def group_tool_entries(entries: Sequence[TranscriptEntry]) -> list[GroupedEntry]
     return result
 
 
-def print_activity_entry(console: Console, entry: ToolEntry | NoticeEntry) -> None:
-    heading = None
-
-    if (
-        entry["role"] == "tool"
-        and entry.get("name") == "edit"
-        and entry.get("status") == "finished"
-        and entry.get("diff")
-    ):
-        heading = format_edit_heading(entry.get("detail", ""), entry.get("diff", ""))
-
-    console.print(heading if heading is not None else entry["content"], markup=False)
-    if entry["role"] == "tool" and entry.get("diff"):
+def print_activity_entry(
+    console: Console, entry: ToolEntry | NoticeEntry, now: float | None = None
+) -> None:
+    if entry["role"] != "tool":
+        console.print(entry["content"], markup=False)
+        console.print()
+        return
+    console.print(row_text(entry, now), markup=False)
+    if entry.get("diff"):
         print_tool_diff(console, entry.get("diff", ""))
+    elif entry.get("open") and can_open(entry):
+        console.print(Padding(output_text(entry), (0, 0, 0, 2)), markup=False)
     console.print()
 
 
@@ -152,9 +151,11 @@ def _draw_entry(
     height: int,
     draw: Callable[[Console], None],
     seen: set[int],
+    extra: tuple[object, ...] = (),
 ) -> list[StyleAndTextTuples]:
     key = (
         width,
+        *extra,
         *sorted(
             (
                 name,
@@ -240,21 +241,28 @@ def transcript_lines(
                     )
                 )
                 if group_headers is not None:
-                    group_headers.append((start_line, len(parts), first_tool))
+                    group_headers.append((start_line, len(parts), first_tool, "expanded"))
 
             if expanded:
+                now = monotonic()
                 for tool_entry in entry["entries"]:
+                    running = tool_entry["status"] == "running"
+                    row_start = len(parts)
                     add(
                         _draw_entry(
                             tool_entry,
                             width,
                             height,
                             lambda console, tool=tool_entry: print_activity_entry(
-                                console, tool
+                                console, tool, now if running else None
                             ),
                             seen,
+                            # A running row redraws as its spinner and timer move.
+                            (int(now * 10),) if running else (),
                         )
                     )
+                    if group_headers is not None and can_open(tool_entry):
+                        group_headers.append((row_start, len(parts), tool_entry, "open"))
             else:
                 add([[]])
         else:
@@ -399,9 +407,9 @@ class TranscriptControl(UIControl):
             self.clear_selection()
             line = self.visible_start + mouse_event.position.y
 
-            for start, end, first_tool in self.group_headers:
+            for start, end, target, flag in self.group_headers:
                 if start <= line < end:
-                    first_tool["expanded"] = not first_tool.get("expanded", False)
+                    target[flag] = not target.get(flag, False)
                     self.top_line = self.visible_start
                     return None
 

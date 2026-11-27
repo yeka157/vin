@@ -77,6 +77,8 @@ def encode_entry(entry: object) -> EncodedEntry:
 
     encoded = entry.copy()
     encoded["content"] = encode_content(entry["content"])
+    # A monotonic clock reading means nothing after a restart.
+    encoded.pop("started_at", None)
     return cast(EncodedEntry, encoded)
 
 

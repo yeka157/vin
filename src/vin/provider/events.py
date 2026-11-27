@@ -10,6 +10,7 @@ from vin.types.events import (
     TextEventKind,
     TokenUsage,
     ToolEventKind,
+    ToolEnded,
     ToolStarted,
 )
 from vin.types.history import History
@@ -28,14 +29,14 @@ def make_senders(
         @overload
         def send(kind: TextEventKind, value: str) -> None: ...
         @overload
-        def send(kind: ToolEventKind, value: ToolStarted | str) -> None: ...
+        def send(kind: ToolEventKind, value: ToolStarted | ToolEnded | str) -> None: ...
         @overload
         def send(kind: Literal["usage"], value: TokenUsage) -> None: ...
         @overload
         def send(kind: Literal["complete"], value: History | None) -> None: ...
         def send(
             kind: TextEventKind | ToolEventKind | Literal["usage", "complete"],
-            value: str | ToolStarted | TokenUsage | History | None = None,
+            value: str | ToolStarted | ToolEnded | TokenUsage | History | None = None,
         ) -> None:
             if kind == "tool_started":
                 marker = cast(object, getattr(events, "tools_used", None))
