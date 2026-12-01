@@ -58,7 +58,7 @@ class ToolGroup(TypedDict):
 
 type GroupedEntry = TranscriptEntry | ToolGroup
 # Screen lines [start, end) that toggle a flag on a tool entry when clicked:
-# "expanded" on a group header, "open" on a single row.
+# "expanded" on a group header, "open" on a single row, "view" on a task row (opens its chat).
 type GroupHeader = tuple[int, int, ToolEntry, Literal["expanded", "open", "view"]]
 
 
