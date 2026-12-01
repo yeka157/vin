@@ -1,0 +1,242 @@
+import itertools
+import json
+import os
+from pathlib import Path
+import queue
+import signal
+import subprocess
+import threading
+import time
+from typing import TextIO, cast
+
+from vin.types.data import JSONValue, is_list, is_record, json_value
+from vin.types.mcp import McpTool
+
+STARTUP_TIMEOUT = 30
+CALL_TIMEOUT = 120
+PROTOCOL_VERSION = "2025-06-18"
+
+
+class McpError(Exception):
+    """Raised with the message the model sees."""
+
+
+class McpServer:
+    def __init__(
+        self,
+        name: str,
+        command: str,
+        args: list[str],
+        env: dict[str, str],
+        log_path: Path,
+    ) -> None:
+        self.name = name
+        self.command = command
+        self.args = args
+        self.env = env
+        self.log_path = log_path
+        self.process: subprocess.Popen[str] | None = None
+        self.tools: list[McpTool] = []
+        self.error: str | None = None
+        self._ids = itertools.count(1)
+        self._pending: dict[int, queue.Queue[dict[str, object] | None]] = {}
+        self._lock = threading.Lock()
+        self._reader: threading.Thread | None = None
+
+    def start(self, timeout: float = STARTUP_TIMEOUT) -> None:
+        self.log_path.parent.mkdir(parents=True, exist_ok=True)
+        with self.log_path.open("a") as log:
+            try:
+                self.process = subprocess.Popen(
+                    [self.command, *self.args],
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=log,
+                    env={**os.environ, **self.env},
+                    text=True,
+                    bufsize=1,
+                    start_new_session=True,
+                )
+            except FileNotFoundError:
+                raise McpError(f"command not found: {self.command}")
+            self._reader = threading.Thread(target=self._read_loop, daemon=True)
+            self._reader.start()
+            self.request(
+                "initialize",
+                {
+                    "protocolVersion": PROTOCOL_VERSION,
+                    "capabilities": {},
+                    "clientInfo": {"name": "vin", "version": "0.1"},
+                },
+                timeout,
+            )
+            self._send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+            self.tools = self.list_tools(timeout)
+
+    def _send(self, message: dict[str, JSONValue]) -> None:
+        if self.process is None or self.process.stdin is None:
+            raise McpError(f"MCP server {self.name} is not running.")
+        try:
+            self.process.stdin.write(json.dumps(message) + "\n")
+            self.process.stdin.flush()
+        except OSError:
+            raise McpError(f"MCP server {self.name} is not running.")
+
+    def _read_loop(self) -> None:
+        if self.process is None or self.process.stdout is None:
+            return
+        stdout = cast(TextIO, self.process.stdout)
+        for line in stdout:
+            try:
+                message = cast(object, json.loads(line))
+            except ValueError:
+                continue
+
+            if not is_record(message):
+                continue
+            request_id = message.get("id")
+            if not isinstance(request_id, int):
+                continue
+            with self._lock:
+                replies = self._pending.get(request_id)
+                if replies is not None:
+                    replies.put(message)
+        with self._lock:
+            for replies in self._pending.values():
+                replies.put(None)
+
+    def request(
+        self,
+        method: str,
+        params: dict[str, JSONValue],
+        timeout: float,
+        cancel: threading.Event | None = None,
+    ) -> dict[str, object]:
+        request_id = next(self._ids)
+        replies: queue.Queue[dict[str, object] | None] = queue.Queue()
+        with self._lock:
+            self._pending[request_id] = replies
+
+        try:
+            self._send(
+                {"jsonrpc": "2.0", "id": request_id, "method": method, "params": params}
+            )
+            deadline = time.monotonic() + timeout
+            while time.monotonic() < deadline:
+                if cancel is not None and cancel.is_set():
+                    try:
+                        self._send(
+                            {
+                                "jsonrpc": "2.0",
+                                "method": "notifications/cancelled",
+                                "params": {
+                                    "requestId": request_id,
+                                    "reason": "Cancelled by the user.",
+                                },
+                            }
+                        )
+                    except McpError:
+                        pass
+                    raise RuntimeError("Tool execution cancelled.")
+                try:
+                    message = replies.get(timeout=0.05)
+                except queue.Empty:
+                    continue
+                if message is None:
+                    raise McpError(f"MCP server {self.name} is not running.")
+                error = message.get("error")
+                if is_record(error):
+                    detail = error.get("message")
+                    raise McpError(
+                        detail if isinstance(detail, str) else "MCP request failed."
+                    )
+                result = message.get("result")
+                return result if is_record(result) else {}
+            raise McpError(f"MCP {method} timed out after {int(timeout)} seconds.")
+        finally:
+            with self._lock:
+                self._pending.pop(request_id, None)
+
+    def list_tools(self, timeout: float) -> list[McpTool]:
+        tools: list[McpTool] = []
+        params: dict[str, JSONValue] = {}
+        while True:
+            result = self.request("tools/list", params, timeout)
+            items = result.get("tools")
+            for item in items if is_list(items) else []:
+                name = item.get("name") if is_record(item) else None
+                if not is_record(item) or not isinstance(name, str):
+                    continue
+                description = item.get("description")
+                schema = item.get("inputSchema")
+                input_schema = json_value(schema) if is_record(schema) else None
+                tools.append(
+                    {
+                        "name": name,
+                        "description": (
+                            description if isinstance(description, str) else ""
+                        ),
+                        "input_schema": (
+                            input_schema
+                            if isinstance(input_schema, dict)
+                            else {"type": "object", "properties": {}}
+                        ),
+                    }
+                )
+            cursor = result.get("nextCursor")
+            if not isinstance(cursor, str):
+                return tools
+            params = {"cursor": cursor}
+
+    def call_tool(
+        self,
+        tool: str,
+        arguments: dict[str, JSONValue],
+        cancel: threading.Event | None = None,
+        timeout: float = CALL_TIMEOUT,
+    ) -> str:
+        try:
+            result = self.request(
+                "tools/call", {"name": tool, "arguments": arguments}, timeout, cancel
+            )
+        except McpError as error:
+            if "timed out" in str(error):
+                raise McpError(
+                    f"MCP tool {tool} timed out after {int(timeout)} seconds."
+                ) from None
+            raise
+        parts: list[str] = []
+        content = result.get("content")
+        for item in content if is_list(content) else []:
+            if not is_record(item):
+                continue
+            text = item.get("text")
+            if item.get("type") == "text" and isinstance(text, str):
+                parts.append(text)
+            elif item.get("type") == "image":
+                parts.append("[image omitted]")
+        joined = "\n".join(parts)
+        return f"Tool error: {joined}" if result.get("isError") is True else joined
+
+    def stop(self) -> None:
+        if self.process is None:
+            return
+        try:
+            if self.process.stdin is not None:
+                self.process.stdin.close()
+        except OSError:
+            pass
+        try:
+            if self.process.poll() is None:
+                os.killpg(self.process.pid, signal.SIGTERM)
+                try:
+                    self.process.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    os.killpg(self.process.pid, signal.SIGKILL)
+                    self.process.wait()
+        except ProcessLookupError:
+            pass
+        if self._reader is not None:
+            self._reader.join(timeout=1)
+        if self.process.stdout is not None:
+            self.process.stdout.close()
