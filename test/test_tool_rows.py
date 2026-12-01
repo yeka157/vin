@@ -128,7 +128,7 @@ class OpenRowTests(unittest.TestCase):
         row = next(i for i, line in enumerate(lines) if "read src/app.py" in line)
         self.assertNotIn("print('hi')", "\n".join(lines))
         self.click(row)
-        self.assertIn("  2: print('hi')", [line.rstrip() for line in self.screen()])
+        self.assertIn("    2: print('hi')", [line.rstrip() for line in self.screen()])
         self.click(row)
         self.assertNotIn("print('hi')", "\n".join(self.screen()))
 

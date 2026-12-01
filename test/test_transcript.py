@@ -194,9 +194,9 @@ class DiffRenderingTests(unittest.TestCase):
                 "-    [red]before[/red]\n+    **after**\n\\ No newline at end of file\n")
         _, text = self.render([self.row(diff)])
         lines = [line.rstrip() for line in text.splitlines()]
-        self.assertIn("  2 │ -     [red]before[/red]", lines)
-        self.assertIn("  2 │ +     **after**", lines)
-        self.assertIn("  1 │       context", lines)
+        self.assertIn("    2 │ -     [red]before[/red]", lines)
+        self.assertIn("    2 │ +     **after**", lines)
+        self.assertIn("    1 │       context", lines)
         self.assertIn("\\ No newline at end of file", text)
 
     def test_long_diff_lines_wrap_without_losing_text(self) -> None:
@@ -711,3 +711,17 @@ class RenderCacheTests(unittest.TestCase):
         self.assertEqual(text[0].strip(), "▸ 1 tool call · 1 finished")
         self.assertEqual(text[1], "")
         self.assertIn("Done.", text[2])
+
+    def test_an_open_group_indents_its_rows_with_no_gap_between_them(self) -> None:
+        first: ToolEntry = {"role": "tool", "name": "read", "status": "finished", "detail": "a.py",
+                            "content": Text(""), "expanded": True}
+        second: ToolEntry = {"role": "tool", "name": "bash", "status": "finished", "detail": "ls",
+                             "content": Text(""), "output": "x\ny", "open": True}
+        entries: list[TranscriptEntry] = [first, second, {"role": "assistant", "content": "Done."}]
+        headers: list[GroupHeader] = []
+        lines = transcript.transcript_lines(entries, 80, 24, group_headers=headers)
+        text = ["".join(fragment[1] for fragment in line).rstrip() for line in lines]
+        self.assertEqual(text[:6], ["▾ 2 tool calls · 2 finished", "  ✓ read a.py", "  ✓ bash ls",
+                                    "    x", "    y", ""])
+        self.assertIn("Done.", text[6])
+        self.assertEqual(headers[1:], [(2, 5, second, "open")])

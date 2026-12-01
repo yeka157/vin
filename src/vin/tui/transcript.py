@@ -108,7 +108,6 @@ def print_activity_entry(
         print_tool_diff(console, entry.get("diff", ""))
     elif entry.get("open") and can_open(entry):
         console.print(Padding(output_text(entry), (0, 0, 0, 2)), markup=False)
-    console.print()
 
 
 _RENDERED: dict[int, tuple[object, tuple[object, ...], list[StyleAndTextTuples]]] = {}
@@ -248,23 +247,22 @@ def transcript_lines(
                 for tool_entry in entry["entries"]:
                     running = tool_entry["status"] == "running"
                     row_start = len(parts)
-                    add(
-                        _draw_entry(
-                            tool_entry,
-                            width,
-                            height,
-                            lambda console, tool=tool_entry: print_activity_entry(
-                                console, tool, now if running else None
-                            ),
-                            seen,
-                            # A running row redraws as its spinner and timer move.
-                            (int(now * 10),) if running else (),
-                        )
+                    row_lines = _draw_entry(
+                        tool_entry,
+                        max(width - 2, 1),
+                        height,
+                        lambda console, tool=tool_entry: print_activity_entry(
+                            console, tool, now if running else None
+                        ),
+                        seen,
+                        # A running row redraws as its spinner and timer move.
+                        (int(now * 10),) if running else (),
                     )
+                    # Rows sit two columns in from the group header.
+                    add([[("", "  "), *line] for line in row_lines])
                     if group_headers is not None and can_open(tool_entry):
                         group_headers.append((row_start, len(parts), tool_entry, "open"))
-            else:
-                add([[]])
+            add([[]])
         else:
             activity = entry
             add(
