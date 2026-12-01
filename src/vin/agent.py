@@ -21,23 +21,26 @@ def tool_detail(name: str, arguments: str) -> str:
     if not is_record(payload):
         return ""
 
-    keys = {
-        "read": "path",
-        "write": "path",
-        "edit": "path",
-        "bash": "command",
-        "task": "description",
-        "web_search": "query",
-        "web_fetch": "url",
-    }
+    if name.startswith("mcp__"):
+        value = json.dumps(payload, ensure_ascii=False)
+    else:
+        keys = {
+            "read": "path",
+            "write": "path",
+            "edit": "path",
+            "bash": "command",
+            "task": "description",
+            "web_search": "query",
+            "web_fetch": "url",
+        }
 
-    key = keys.get(name)
-    if key is None:
-        return ""
+        key = keys.get(name)
+        if key is None:
+            return ""
 
-    value = payload.get(key)
-    if not isinstance(value, str):
-        return ""
+        value = payload.get(key)
+        if not isinstance(value, str):
+            return ""
 
     value = value.replace("\t", " ").replace("\n", " ").replace("\r", " ")
     value = "".join(character for character in value if character.isprintable())
@@ -67,14 +70,19 @@ def execute_tool(
         failed = False
 
         try:
-            (result,) = TOOL_REGISTRY.execute(
-                {
-                    "function": {
-                        "name": name,
-                        "arguments": arguments,
+            if name.startswith("mcp__"):
+                from vin.mcp import call_mcp_tool
+
+                result = call_mcp_tool(name, arguments, cancel_event)
+            else:
+                (result,) = TOOL_REGISTRY.execute(
+                    {
+                        "function": {
+                            "name": name,
+                            "arguments": arguments,
+                        }
                     }
-                }
-            )
+                )
         except Exception as error:
             check_cancelled()
             failed = True
@@ -84,6 +92,8 @@ def execute_tool(
             match = re.match(r"Exit code: (-?\d+)\n", str(result))
             if match is not None:
                 failed = int(match.group(1)) != 0
+        if name.startswith("mcp__") and str(result).startswith("Tool error:"):
+            failed = True
         output = truncate_output(str(result))
         check_cancelled()
 

@@ -22,6 +22,7 @@ MCP_CONFIG_PATH = Path.home() / ".config" / "vin" / "mcp.json"
 MCP_ANSWERS_PATH = Path.home() / ".config" / "vin" / "mcp_projects.json"
 MCP_LOG_DIR = Path.home() / ".local" / "share" / "vin" / "mcp"
 SERVER_NAME = re.compile(r"[A-Za-z0-9_-]+")
+MAX_TOOL_NAME = 64
 
 
 class McpError(Exception):
@@ -90,7 +91,7 @@ class McpServer:
         try:
             self.process.stdin.write(json.dumps(message) + "\n")
             self.process.stdin.flush()
-        except OSError:
+        except OSError, ValueError:
             raise McpError(f"MCP server {self.name} is not running.")
 
     def _read_loop(self) -> None:
@@ -326,3 +327,43 @@ def save_project_answer(
 
 def _file_hash(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+_servers: dict[str, McpServer] = {}
+
+
+def set_mcp_servers(servers: dict[str, McpServer]) -> None:
+    global _servers
+    _servers = servers
+
+
+def exposed_name(server: str, tool: str) -> str:
+    name = f"mcp__{server}__{re.sub(r'[^A-Za-z0-9_-]', '_', tool)}"
+    if len(name) <= MAX_TOOL_NAME:
+        return name
+    digest = hashlib.sha256(name.encode()).hexdigest()[:8]
+    return f"{name[:MAX_TOOL_NAME - 9]}_{digest}"
+
+
+def mcp_tools() -> dict[str, tuple[McpServer, McpTool]]:
+    tools: dict[str, tuple[McpServer, McpTool]] = {}
+    for server in _servers.values():
+        if server.error is not None:
+            continue
+        for tool in server.tools:
+            tools[exposed_name(server.name, tool["name"])] = (server, tool)
+    return tools
+
+
+def call_mcp_tool(name: str, arguments: str, cancel: threading.Event) -> str:
+    found = mcp_tools().get(name)
+    if found is None:
+        raise McpError(f"MCP tool {name} is not available.")
+    server, tool = found
+    payload = cast(object, json.loads(arguments or "{}"))
+    if not is_record(payload):
+        raise ValueError("Tool arguments must be a JSON object.")
+    values = json_value(payload)
+    if not isinstance(values, dict):
+        raise ValueError("Tool arguments must be a JSON object.")
+    return server.call_tool(tool["name"], values, cancel)

@@ -69,11 +69,12 @@ def diff_stat(diff: str) -> str | None:
 
 
 def start_tool(name: str, detail: str, now: float) -> ToolEntry:
+    shown = name.removeprefix("mcp__").replace("__", " ", 1)
     entry: ToolEntry = {
         "role": "tool",
         "name": name,
         "detail": detail,
-        "label": f"{name} {detail}" if detail else name,
+        "label": f"{shown} {detail}" if detail else shown,
         "status": "running",
         "started_at": now,
         "content": "",

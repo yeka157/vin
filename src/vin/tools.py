@@ -771,4 +771,16 @@ def response_tools(
             }
         )
 
+    from vin.mcp import mcp_tools
+
+    for name, (_, tool) in mcp_tools().items():
+        schemas.append(
+            {
+                "type": "function",
+                "name": name,
+                "description": tool["description"],
+                "parameters": {**tool["input_schema"]},
+                "strict": False,
+            }
+        )
     return schemas

@@ -13,6 +13,7 @@ from vin.mcp import (
     load_mcp_config,
     save_project_answer,
     saved_project_answer,
+    set_mcp_servers,
 )
 from vin.tui.menus import task_is_cancelling
 
@@ -70,6 +71,7 @@ async def start_mcp_servers(owner: "VinApp") -> None:
         )
         for name, config in servers.items()
     }
+    set_mcp_servers(owner.mcp_servers)
     for server in owner.mcp_servers.values():
         owner.app.create_background_task(asyncio.to_thread(_start_one, server))
     owner.app.invalidate()
@@ -85,3 +87,4 @@ def _start_one(server: McpServer) -> None:
 def stop_mcp_servers(owner: "VinApp") -> None:
     for server in owner.mcp_servers.values():
         server.stop()
+    set_mcp_servers({})
