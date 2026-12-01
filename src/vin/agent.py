@@ -8,6 +8,7 @@ from vin.types.history import History, ProviderItem
 from vin.types.agent import ErrorMessage, RequestFn, SubagentSender
 from vin.types.events import EventSender
 
+
 class AgentError(RuntimeError):
     pass
 
@@ -100,7 +101,10 @@ def execute_tool(
         if send is not None:
             if name == "edit" and not failed:
                 send("tool_diff", output)
-            send("tool_failed" if failed else "tool_finished", {"name": name, "output": output})
+            send(
+                "tool_failed" if failed else "tool_finished",
+                {"name": name, "output": output},
+            )
 
         return output
 
