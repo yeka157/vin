@@ -565,8 +565,11 @@ class TasksCommandTests(unittest.TestCase):
         self.app.subagents = [subagent("call_a", "Old"), subagent("call_b", "New", "failed")]
         self.app.panel_index = 0
         self.inline.return_value = "call_a"
+        self.app.transcript_control.top_line = 4
+        self.enterContext(patch.object(self.app, "app", Mock(), create=True))
 
         self.assertIsNone(asyncio.run(self.app.open_task()))
+        self.assertEqual(self.app.main_top_line, 4, "Esc after /tasks returns to where you were.")
 
         self.inline.assert_awaited_once_with(
             "Open a subagent", [("call_b", "New · failed"), ("call_a", "Old · finished")])

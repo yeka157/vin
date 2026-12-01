@@ -450,6 +450,75 @@ class AgentPanelKeyTests(unittest.IsolatedAsyncioTestCase):
         self.owner.handle_command("/clear")
         self.assertEqual((self.owner.subagents, self.owner.viewed), ([], None))
 
+    def row_mode_transcript(self) -> tuple[ToolEntry, ToolEntry, ToolEntry]:
+        first, second = start_tool("read", "a.py", 100.0), start_tool("read", "b.py", 100.0)
+        for entry in (first, second):
+            end_tool(entry, "finished", f"contents of {entry.get('detail')}", 100.1)
+        first["expanded"] = True
+        task = start_tool("task", "Find sessions", 100.0)
+        task["task_id"] = "call_a"
+        end_tool(task, "finished", "Found them.", 101.0)
+        self.owner.transcript = [{"role": "user", "content": "Main prompt"}, first, second, task]
+        return first, second, task
+
+    def focused(self, height: int = 30) -> list[str]:
+        content = self.owner.transcript_control.create_content(80, height)
+        lines = [content.get_line(row) for row in range(content.line_count)]
+        return ["".join(part[1] for part in line).strip() for line in lines
+                if line and all("reverse" in part[0] for part in line)]
+
+    async def test_ctrl_o_selects_the_newest_row_and_up_down_enter_esc_work_it(self) -> None:
+        first, _, _ = self.row_mode_transcript()
+        self.focused()
+        self.press(Keys.ControlO)
+        self.assertEqual(self.focused(), ["✓ task Find sessions · 1.0s"])
+        self.press(Keys.Up, Keys.Up)
+        self.assertEqual(self.focused(), ["✓ read a.py · 0.1s"])
+        self.press(Keys.Up, Keys.Up)
+        self.assertEqual(self.focused(), ["▾ 3 tool calls · 3 finished"], "Up stops at the first row.")
+        self.press(Keys.Down, Keys.ControlM)
+        self.assertTrue(first.get("open"))
+        content = self.owner.transcript_control.create_content(80, 30)
+        drawn = ["".join(part[1] for part in content.get_line(row)) for row in range(content.line_count)]
+        self.assertIn("contents of a.py", "\n".join(drawn))
+        self.assertEqual(self.buffer.text, "line one\nline two", "Enter in row mode sends nothing.")
+        self.assertTrue(self.owner.submitted.empty())
+
+        armed = self.owner.exit_armed_until
+        self.escape()
+        self.assertIsNone(self.owner.transcript_control.focused_row)
+        self.assertEqual(self.owner.exit_armed_until, armed, "Esc in row mode does not arm exit.")
+        self.assertEqual(self.focused(), [])
+
+    async def test_enter_on_a_task_row_opens_its_chat_and_leaves_row_mode(self) -> None:
+        self.row_mode_transcript()
+        self.focused()
+        self.press(Keys.ControlO, Keys.ControlM)
+        self.assertEqual(self.owner.viewed, "call_a")
+        self.focused()
+        self.assertIsNone(self.owner.transcript_control.focused_row)
+
+    async def test_row_mode_keeps_down_out_of_the_panel_and_ctrl_o_toggles(self) -> None:
+        self.row_mode_transcript()
+        self.focused()
+        self.press(Keys.ControlO, Keys.Down)
+        self.assertIsNone(self.owner.panel_index)
+        self.press(Keys.ControlO)
+        self.assertIsNone(self.owner.transcript_control.focused_row)
+
+        self.owner.transcript = [{"role": "user", "content": "Main prompt"}]
+        self.focused()
+        self.press(Keys.ControlO)
+        self.assertIsNone(self.owner.transcript_control.focused_row, "No rows, nothing to select.")
+
+    async def test_the_selected_row_scrolls_into_view(self) -> None:
+        self.row_mode_transcript()
+        self.owner.transcript[:0] = [{"role": "assistant", "content": f"Line {n}"} for n in range(30)]
+        self.focused(height=5)
+        self.press(Keys.ControlO)
+        self.press(Keys.Up, Keys.Up, Keys.Up)
+        self.assertEqual(self.focused(height=5), ["▾ 3 tool calls · 3 finished"])
+
     async def test_opening_a_subagent_and_escape_return_to_the_same_scroll_position(self) -> None:
         self.owner.transcript_control.top_line = 7
         self.owner.view_subagent("call_a")

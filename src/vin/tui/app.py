@@ -648,7 +648,5 @@ class VinApp:
             if task_is_cancelling():
                 raise
             return None
-        self.viewed = choice
-        self.panel_index = None
-        self.transcript_control.scroll_to_bottom()
+        self.view_subagent(choice)
         return None

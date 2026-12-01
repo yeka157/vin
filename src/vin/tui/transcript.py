@@ -5,6 +5,7 @@ from time import monotonic
 import textwrap
 from collections.abc import Callable, Mapping, Sequence
 from types import NotImplementedType
+from typing import Literal
 
 from prompt_toolkit.data_structures import Point
 from prompt_toolkit.formatted_text import (
@@ -378,6 +379,45 @@ class TranscriptControl(UIControl):
         self.dragging = False
         self.get_subagents = get_subagents
         self.on_view = on_view
+        self.focused_row: (
+            tuple[ToolEntry, Literal["expanded", "open", "view"]] | None
+        ) = None
+
+    def activate(
+        self, target: ToolEntry, flag: Literal["expanded", "open", "view"]
+    ) -> None:
+        if flag == "view":
+            if self.on_view is not None:
+                self.on_view(target.get("task_id", ""))
+        else:
+            target[flag] = not target.get(flag, False)
+            self.top_line = self.visible_start
+
+    def focused_index(self) -> int | None:
+        if self.focused_row is None:
+            return None
+        else:
+            return next(
+                (
+                    i
+                    for i, (_, _, target, flag) in enumerate(self.group_headers)
+                    if target is self.focused_row[0] and flag == self.focused_row[1]
+                ),
+                None,
+            )
+
+    def focus_newest(self) -> None:
+        if self.group_headers:
+            self.focused_row = (self.group_headers[-1][2], self.group_headers[-1][3])
+
+    def move_focus(self, step: int) -> None:
+        index = self.focused_index()
+        if index is None:
+            return
+        _, _, target, flag = self.group_headers[
+            min(max(index + step, 0), len(self.group_headers) - 1)
+        ]
+        self.focused_row = (target, flag)
 
     def selection(self) -> tuple[Position, Position] | None:
         if self.anchor is None or self.focus is None or self.anchor == self.focus:
@@ -465,12 +505,7 @@ class TranscriptControl(UIControl):
 
             for start, end, target, flag in self.group_headers:
                 if start <= line < end:
-                    if flag == "view":
-                        if self.on_view is not None:
-                            self.on_view(target.get("task_id", ""))
-                        return None
-                    target[flag] = not target.get(flag, False)
-                    self.top_line = self.visible_start
+                    self.activate(target, flag)
                     return None
 
             return NotImplemented
@@ -494,6 +529,20 @@ class TranscriptControl(UIControl):
         self.line_count = len(lines)
         self.viewport_height = max(1, height or 1)
         self.scroll(0)
+        index = self.focused_index()
+        if index is None:
+            self.focused_row = None
+        focused_line = self.group_headers[index][0] if index is not None else None
+        if focused_line is not None:
+            top = (
+                self.top_line
+                if self.top_line is not None
+                else max(0, self.line_count - self.viewport_height)
+            )
+            if focused_line < top:
+                self.top_line = focused_line
+            elif focused_line >= top + self.viewport_height:
+                self.top_line = focused_line - self.viewport_height + 1
         start = self.top_line
         if start is None:
             start = max(0, self.line_count - self.viewport_height)
@@ -503,6 +552,10 @@ class TranscriptControl(UIControl):
 
         def get_line(line_number: int) -> StyleAndTextTuples:
             line = start + line_number
+            if line == focused_line:
+                return [
+                    (fragment[0] + " reverse", fragment[1]) for fragment in lines[line]
+                ]
             columns = self.selected_columns(line)
             if columns is None:
                 return lines[line]

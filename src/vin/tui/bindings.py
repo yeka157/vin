@@ -60,6 +60,10 @@ def create_bindings(app: "VinApp") -> KeyBindings:
 
     @bindings.add("enter", eager=True)
     def submit(event: KeyPressEvent) -> None:
+        if app.transcript_control.focused_row is not None:
+            app.transcript_control.activate(*app.transcript_control.focused_row)
+            event.app.invalidate()
+            return
         if app.panel_index is not None:
             agents = app.panel_agents()
             app.viewed = (
@@ -219,6 +223,7 @@ def create_bindings(app: "VinApp") -> KeyBindings:
             and document.cursor_position_row == document.line_count - 1
             and app.session.default_buffer.working_index
             == len(app.session.default_buffer.history.get_strings())
+            and app.transcript_control.focused_row is None
         )
 
     @bindings.add("down", filter=Condition(can_enter_panel))
@@ -258,14 +263,45 @@ def create_bindings(app: "VinApp") -> KeyBindings:
         "escape",
         filter=Condition(
             lambda: app.choice_future is None
-            and (app.panel_index is not None or app.viewed is not None)
+            and (
+                app.panel_index is not None
+                or app.viewed is not None
+                or app.transcript_control.focused_row is not None
+            )
         ),
     )
     def return_to_main(event: KeyPressEvent) -> None:
+        if app.transcript_control.focused_row is not None:
+            app.transcript_control.focused_row = None
+            event.app.invalidate()
+            return
         app.panel_index = None
         app.viewed = None
         app.transcript_control.top_line = app.main_top_line
         app.main_top_line = None
+        event.app.invalidate()
+
+    @bindings.add("c-o", filter=Condition(lambda: app.choice_future is None))
+    def toggle_row_mode(event: KeyPressEvent) -> None:
+        if app.transcript_control.focused_row is not None:
+            app.transcript_control.focused_row = None
+        else:
+            app.panel_index = None
+            app.transcript_control.focus_newest()
+        event.app.invalidate()
+
+    @bindings.add(
+        "up", filter=Condition(lambda: app.transcript_control.focused_row is not None)
+    )
+    def row_up(event: KeyPressEvent) -> None:
+        app.transcript_control.move_focus(-1)
+        event.app.invalidate()
+
+    @bindings.add(
+        "down", filter=Condition(lambda: app.transcript_control.focused_row is not None)
+    )
+    def row_down(event: KeyPressEvent) -> None:
+        app.transcript_control.move_focus(1)
         event.app.invalidate()
 
     return bindings
