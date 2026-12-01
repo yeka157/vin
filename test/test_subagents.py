@@ -450,6 +450,17 @@ class AgentPanelKeyTests(unittest.IsolatedAsyncioTestCase):
         self.owner.handle_command("/clear")
         self.assertEqual((self.owner.subagents, self.owner.viewed), ([], None))
 
+    async def test_opening_a_subagent_and_escape_return_to_the_same_scroll_position(self) -> None:
+        self.owner.transcript_control.top_line = 7
+        self.owner.view_subagent("call_a")
+        self.assertEqual((self.owner.viewed, self.owner.transcript_control.top_line), ("call_a", None))
+        self.owner.view_subagent("call_b")
+        self.escape()
+        self.assertEqual((self.owner.viewed, self.owner.transcript_control.top_line), (None, 7))
+
+        self.owner.view_subagent("call_gone")
+        self.assertIsNone(self.owner.viewed, "A subagent that is gone (after /clear) does not open.")
+
     async def test_down_while_browsing_history_moves_through_history_not_into_the_panel(self) -> None:
         self.buffer.history.append_string("first")
         self.buffer.history.append_string("second")

@@ -65,7 +65,10 @@ class VinApp:
         self.messages: History = []
         self.transcript: list[TranscriptEntry] = []
         self.transcript_control = TranscriptControl(
-            self.get_transcript_entries, self.copy_selection, lambda: self.subagents
+            self.get_transcript_entries,
+            self.copy_selection,
+            lambda: self.subagents,
+            self.view_subagent,
         )
         self.pending_reply: (
             asyncio.Task[Literal["error", "rate_limit"] | None] | None
@@ -96,6 +99,7 @@ class VinApp:
         self.session_save_error: str | None = None
         self.subagents: list[Subagent] = []
         self.viewed: str | None = None
+        self.main_top_line: int | None = None
         self.panel_index: int | None = None
         self.settings: Settings = DEFAULT_SETTINGS.copy()
         self.openrouter: OpenRouterAccount | None = None
@@ -139,6 +143,16 @@ class VinApp:
         return next(
             (item for item in self.subagents if item["id"] == self.viewed), None
         )
+
+    def view_subagent(self, task_id: str) -> None:
+        if not any(item["id"] == task_id for item in self.subagents):
+            return
+        if self.viewed is None:
+            self.main_top_line = self.transcript_control.top_line
+        self.viewed = task_id
+        self.panel_index = None
+        self.transcript_control.scroll_to_bottom()
+        self.app.invalidate()
 
     def checkpoint_session(self, *, force: bool = False) -> bool:
         return conversations.checkpoint_session(self, force=force)

@@ -111,7 +111,7 @@ def validate_session(record: object, project_dir: Pathish) -> None:
         if entry.get("status") not in ("running", "finished", "failed", "interrupted"):
             raise ValueError("Invalid saved tool status.")
 
-        for field in ("detail", "label", "diff", "output", "summary"):
+        for field in ("detail", "label", "diff", "output", "summary", "task_id", "calls"):
             if field in entry and not isinstance(
                 cast(dict[str, object], entry)[field], str
             ):

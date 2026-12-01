@@ -147,6 +147,20 @@ class OpenRowTests(unittest.TestCase):
         self.click(row)
         self.assertNotIn("print('hi')", "\n".join(self.screen()))
 
+    def test_clicking_a_task_row_opens_its_subagent_instead_of_its_output(self) -> None:
+        task = finished("task", "Find sessions", "Found them.")
+        task["task_id"] = "call_task"
+        task["expanded"] = True
+        self.entries[:] = [task]
+        viewed: list[str] = []
+        self.control = TranscriptControl(lambda: self.entries, None, lambda: (), viewed.append)
+        lines = self.screen()
+        row = next(i for i, line in enumerate(lines) if "task Find sessions" in line)
+        self.click(row)
+        self.assertEqual(viewed, ["call_task"])
+        self.assertNotIn("open", task)
+        self.assertNotIn("Found them.", "\n".join(self.screen()))
+
     def test_a_running_row_has_nothing_to_open_and_its_timer_moves(self) -> None:
         self.entries[:] = [self.running, {"role": "notice", "content": "⠋ Thinking…", "transient": True}]
         with patch.object(transcript, "monotonic", return_value=103.0):
@@ -183,8 +197,18 @@ class SavedRowTests(unittest.TestCase):
         record = snapshot_session(new_session(".", "p"), [], [failed], active_turn=None)
         validate_session(record, ".")
 
+    def test_task_rows_save_their_subagent_and_calls(self) -> None:
+        task = finished("task", "Find sessions", "Found them.")
+        task["task_id"] = "call_task"
+        task["calls"] = "5 tool calls · 1.2k tokens"
+        record = snapshot_session(new_session(".", "p"), [], [task], active_turn=None)
+        validate_session(record, ".")
+        saved = record["transcript"][0]
+        self.assertEqual((saved.get("task_id"), saved.get("calls")), ("call_task", "5 tool calls · 1.2k tokens"))
+
     def test_invalid_saved_row_fields_are_rejected(self) -> None:
-        for field, value in (("duration", -1), ("duration", "1s"), ("output", 5), ("summary", None), ("open", "yes")):
+        for field, value in (("duration", -1), ("duration", "1s"), ("output", 5), ("summary", None), ("open", "yes"),
+                             ("task_id", 7), ("calls", ["5 tool calls"])):
             with self.subTest(field=field, value=value):
                 entry = finished("read", "x", "ok")
                 record = snapshot_session(new_session(".", "p"), [], [entry], active_turn=None)

@@ -37,6 +37,8 @@ class DecodedEntry(TypedDict, total=False):
     output: object
     summary: object
     open: object
+    task_id: object
+    calls: object
 
 
 class EncodedEntry(TypedDict, total=False):
@@ -56,6 +58,8 @@ class EncodedEntry(TypedDict, total=False):
     output: object
     summary: object
     open: object
+    task_id: object
+    calls: object
 
 
 class SavedSubagent(TypedDict):

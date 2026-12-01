@@ -263,7 +263,9 @@ def transcript_lines(
                     )
                     # Rows sit two columns in from the group header.
                     add([[("", indent), *line] for line in row_lines])
-                    if group_headers is not None and can_open(tool):
+                    if group_headers is not None and tool.get("task_id"):
+                        group_headers.append((row_start, len(parts), tool, "view"))
+                    elif group_headers is not None and can_open(tool):
                         group_headers.append((row_start, len(parts), tool, "open"))
 
                 for tool_entry in entry["entries"]:
@@ -357,6 +359,7 @@ class TranscriptControl(UIControl):
         get_entries: Callable[[], Sequence[TranscriptEntry]],
         on_copy: Callable[[str], None] | None = None,
         get_subagents: Callable[[], Sequence[Subagent]] = lambda: (),
+        on_view: Callable[[str], None] | None = None,
     ) -> None:
         self.get_entries = get_entries
         self.on_copy = on_copy
@@ -372,6 +375,7 @@ class TranscriptControl(UIControl):
         self.focus: Position | None = None
         self.dragging = False
         self.get_subagents = get_subagents
+        self.on_view = on_view
 
     def selection(self) -> tuple[Position, Position] | None:
         if self.anchor is None or self.focus is None or self.anchor == self.focus:
@@ -451,6 +455,10 @@ class TranscriptControl(UIControl):
 
             for start, end, target, flag in self.group_headers:
                 if start <= line < end:
+                    if flag == "view":
+                        if self.on_view is not None:
+                            self.on_view(target.get("task_id", ""))
+                        return None
                     target[flag] = not target.get(flag, False)
                     self.top_line = self.visible_start
                     return None

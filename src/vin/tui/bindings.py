@@ -264,7 +264,8 @@ def create_bindings(app: "VinApp") -> KeyBindings:
     def return_to_main(event: KeyPressEvent) -> None:
         app.panel_index = None
         app.viewed = None
-        app.transcript_control.scroll_to_bottom()
+        app.transcript_control.top_line = app.main_top_line
+        app.main_top_line = None
         event.app.invalidate()
 
     return bindings
