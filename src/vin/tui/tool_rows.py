@@ -93,20 +93,33 @@ def interrupt_tool(
     entry["content"] = row_text(entry)
 
 
-def row_text(entry: ToolEntry, now: float | None = None) -> Text:
-    """`✓ bash uv run pytest · exit 1 · 7.8s`; running rows show a spinner and the time so far."""
+def row_text(entry: ToolEntry, now: float | None = None, width: int | None = None) -> Text:
+    """`✓ bash uv run pytest · exit 1 · 7.8s`; running rows show a spinner and the time so far.
+
+    With a width, the title is cut with `…` so the row fits; the description is never cut.
+    """
     status = entry["status"]
     if status == "running":
         frame = SPINNER[int((now or 0) * 10) % len(SPINNER)] if now is not None else "●"
         mark, mark_style = frame, "dim"
     else:
         mark, mark_style = MARKS[status]
-    row = Text()
-    row.append(mark, style=mark_style)
-    row.append(" ")
     detail = entry.get("detail", "")
-    title = entry.get("label") or (f"{entry['name']} {detail}" if detail else entry["name"])
-    row.append(title, style="red" if status == "failed" else "dim")
+    title = Text(
+        entry.get("label") or (f"{entry['name']} {detail}" if detail else entry["name"]),
+        style="red" if status == "failed" else "dim",
+    )
+    description = Text()
+    for text, style in _description(entry, now):
+        description.append(" · ", style="dim")
+        description.append(text, style=style)
+    if width is not None:
+        title.truncate(max(width - 2 - description.cell_len, 2), overflow="ellipsis")
+    return Text.assemble((mark, mark_style), " ", title, description)
+
+
+def _description(entry: ToolEntry, now: float | None) -> list[tuple[str, str]]:
+    status = entry["status"]
     parts: list[tuple[str, str]] = []
     if entry["name"] == "edit" and entry.get("diff"):
         stat = diff_stat(entry.get("diff", ""))
@@ -120,10 +133,7 @@ def row_text(entry: ToolEntry, now: float | None = None) -> Text:
         parts.append((short_duration(max(0.0, now - entry["started_at"])), "dim"))
     elif "duration" in entry:
         parts.append((short_duration(entry["duration"]), "dim"))
-    for text, style in parts:
-        row.append(" · ", style="dim")
-        row.append(text, style=style)
-    return row
+    return parts
 
 
 def output_text(entry: ToolEntry) -> Text:

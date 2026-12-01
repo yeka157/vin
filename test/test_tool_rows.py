@@ -61,6 +61,14 @@ class RowTextTests(unittest.TestCase):
         styles = {row.plain[span.start:span.end]: str(span.style) for span in row.spans}
         self.assertEqual((styles["✗"], styles["read x"], styles["Missing file"]), ("red", "red", "red"))
 
+    def test_a_long_title_is_cut_to_the_width_and_the_description_is_kept(self) -> None:
+        failed = finished("bash", "ls /usr/share/this/path/does/not/exist", "Exit code: 1", status="failed",
+                          seconds=7.84)
+        self.assertEqual(row_text(failed, width=30).plain, "✗ bash ls /us… · exit 1 · 7.8s")
+        self.assertEqual(row_text(failed, width=80).plain,
+                         "✗ bash ls /usr/share/this/path/does/not/exist · exit 1 · 7.8s")
+        self.assertTrue(row_text(failed, width=10).plain.endswith("… · exit 1 · 7.8s"))
+
     def test_rows_saved_before_this_change_still_show_their_target(self) -> None:
         old: ToolEntry = {"role": "tool", "name": "read", "detail": "a.py", "status": "finished", "content": "x"}
         self.assertEqual(row_text(old).plain, "✓ read a.py")

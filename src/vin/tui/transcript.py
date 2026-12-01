@@ -103,7 +103,7 @@ def print_activity_entry(
         console.print(entry["content"], markup=False)
         console.print()
         return
-    console.print(row_text(entry, now), markup=False)
+    console.print(row_text(entry, now, console.width), markup=False)
     if entry.get("diff"):
         print_tool_diff(console, entry.get("diff", ""))
     elif entry.get("open") and can_open(entry):
