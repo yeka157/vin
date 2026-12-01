@@ -505,6 +505,7 @@ class VinApp:
                 "- `/compact` - Compact the conversation context\n"
                 "- `/settings` - Manage settings\n"
                 "- `/tasks` - View tasks from this conversation\n"
+                "- `/mcp` - Show MCP servers and their tools\n"
                 "- `/login` - Sign in with ChatGPT or an OpenRouter API key\n"
                 "- `/logout` - Sign out of ChatGPT or remove the OpenRouter key\n"
                 "- `/quit` or `/exit` - leave Vin"
@@ -518,6 +519,8 @@ class VinApp:
                 lines.append(f"OpenRouter: {mask_key(self.openrouter['key'])}")
             notice = "\n".join(lines) if lines else "Signed out. Use /login to sign in"
             return Text(notice)
+        elif text == "/mcp":
+            return self.mcp_status()
 
     async def discover_chatgpt_models(self) -> list[ModelMetadata]:
         return await model_menu.discover_chatgpt_models(self)
@@ -668,3 +671,6 @@ class VinApp:
 
     def stop_mcp_servers(self) -> None:
         return mcp.stop_mcp_servers(self)
+
+    def mcp_status(self) -> Text:
+        return mcp.mcp_status(self)

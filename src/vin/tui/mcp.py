@@ -88,3 +88,35 @@ def stop_mcp_servers(owner: "VinApp") -> None:
     for server in owner.mcp_servers.values():
         server.stop()
     set_mcp_servers({})
+
+
+def mcp_status(owner: "VinApp") -> Text:
+    if not owner.mcp_servers:
+        return Text(
+            f"No MCP servers. Add them in {MCP_CONFIG_PATH} or a project .mcp.json."
+        )
+    width = max(len(name) for name in owner.mcp_servers)
+    status = Text()
+    for name, server in owner.mcp_servers.items():
+        if server.error is not None:
+            state, detail, style = "failed", server.error, "red"
+        elif (
+            server.ready
+            and server.process is not None
+            and server.process.poll() is not None
+        ):
+            state, detail, style = "failed", "the server exited", "red"
+        elif server.ready:
+            count = len(server.tools)
+            state, detail, style = (
+                "connected",
+                f"{count} tool{'' if count == 1 else 's'}",
+                "",
+            )
+        else:
+            state, detail, style = "starting", "", "dim"
+        _ = status.append(
+            f"{name:<{width}}  {state:<10} {detail}".rstrip() + "\n", style=style
+        )
+    status.rstrip()
+    return status

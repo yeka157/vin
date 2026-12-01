@@ -66,6 +66,7 @@ def build_workspace(app: "VinApp") -> None:
                     "/compact",
                     "/settings",
                     "/tasks",
+                    "/mcp",
                 ],
                 meta_dict={
                     "/help": "Show commands",
@@ -80,6 +81,7 @@ def build_workspace(app: "VinApp") -> None:
                     "/exit": "Exit Vin",
                     "/settings": "Subagent settings",
                     "/tasks": "Open a subagent from this conversation",
+                    "/mcp": "Show MCP servers",
                 },
                 sentence=True,
             ),

@@ -51,6 +51,7 @@ class McpServer:
         self._lock = threading.Lock()
         self._reader: threading.Thread | None = None
         self._stopped = False
+        self.ready = False
 
     def start(self, timeout: float = STARTUP_TIMEOUT) -> None:
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -84,6 +85,7 @@ class McpServer:
             )
             self._send({"jsonrpc": "2.0", "method": "notifications/initialized"})
             self.tools = self.list_tools(timeout)
+            self.ready = True
 
     def _send(self, message: dict[str, JSONValue]) -> None:
         if self.process is None or self.process.stdin is None:

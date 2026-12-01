@@ -15,6 +15,7 @@ COMMANDS = {
     "/compact",
     "/settings",
     "/tasks",
+    "/mcp",
 }
 
 

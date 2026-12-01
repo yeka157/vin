@@ -7,10 +7,15 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from typing import cast
 from unittest.mock import AsyncMock, Mock, patch
+
+from rich.markdown import Markdown
+from rich.text import Text
 
 from vin import mcp
 from vin.tui import mcp as tui_mcp
+from vin.tui.constants import is_command
 from vin.tui.app import VinApp
 
 FAKE_SERVER = str(Path(__file__).with_name("fake_mcp_server.py"))
@@ -149,6 +154,57 @@ class StartMcpServersTests(unittest.IsolatedAsyncioTestCase):
         for server in self.owner.mcp_servers.values():
             assert server.process is not None
             self.assertIsNotNone(server.process.poll())
+
+
+class McpStatusTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self) -> None:
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.folder = Path(temporary.name)
+        self.owner = VinApp()
+
+    def server(self, name: str) -> mcp.McpServer:
+        server = mcp.McpServer(name, sys.executable, [FAKE_SERVER], {}, self.folder / f"{name}.log")
+        self.addCleanup(server.stop)
+        return server
+
+    def test_no_servers_says_where_to_add_them(self) -> None:
+        with patch.object(tui_mcp, "MCP_CONFIG_PATH", Path("/home/me/.config/vin/mcp.json")):
+            status = self.owner.handle_command("/mcp")
+        self.assertEqual(str(status),
+                         "No MCP servers. Add them in /home/me/.config/vin/mcp.json or a project .mcp.json.")
+
+    def test_each_server_shows_its_state(self) -> None:
+        connected, exited = self.server("playwright"), self.server("crashy")
+        connected.start(timeout=10)
+        exited.start(timeout=10)
+        exited.stop()
+        failed, starting = self.server("github"), self.server("slow")
+        failed.error = "command not found: github-mcp"
+        self.owner.mcp_servers = {"playwright": connected, "github": failed, "slow": starting, "crashy": exited}
+
+        status = self.owner.handle_command("/mcp")
+        assert status is not None
+        self.assertEqual(str(status).split("\n"), [
+            "playwright  connected  4 tools",
+            "github      failed     command not found: github-mcp",
+            "slow        starting",
+            "crashy      failed     the server exited",
+        ])
+        assert isinstance(status, Text)
+        styles = {str(status)[span.start:span.end].split()[0]: str(span.style) for span in status.spans}
+        self.assertEqual((styles["github"], styles["slow"], styles["crashy"]), ("red", "dim", "red"))
+
+    def test_one_tool_is_singular(self) -> None:
+        server = self.server("one")
+        server.ready = True
+        server.tools = [{"name": "echo", "description": "", "input_schema": {}}]
+        self.owner.mcp_servers = {"one": server}
+        self.assertEqual(str(self.owner.handle_command("/mcp")), "one  connected  1 tool")
+
+    def test_mcp_is_a_command_in_help_and_completion(self) -> None:
+        self.assertTrue(is_command("/mcp"))
+        self.assertIn("`/mcp` - Show MCP servers and their tools", str(cast(Markdown, self.owner.handle_command("/help")).markup))
 
 
 if __name__ == "__main__":
