@@ -29,13 +29,22 @@ from vin.auth.openrouter import (
     mask_key,
 )
 from vin.auth.search import load_search_key
+from vin.mcp import McpServer
 from vin.provider.model_cache import load_cached_chatgpt_models
 from vin.provider.openrouter import load_openrouter_whitelist
 from vin.provider.preferences import load_model_preference
 from vin.sessions.records import new_session
 from vin.settings import DEFAULT_SETTINGS, load_settings
 from vin.tools import LAUNCH_DIR
-from vin.tui import accounts, conversations, menus, model_menu, settings_menu, turns
+from vin.tui import (
+    accounts,
+    conversations,
+    mcp,
+    menus,
+    model_menu,
+    settings_menu,
+    turns,
+)
 from vin.tui.clipboard import copy_to_clipboard
 from vin.tui.constants import PROVIDER_LABELS, is_command
 from vin.tui.layout import build_workspace
@@ -98,6 +107,7 @@ class VinApp:
         self.last_session_checkpoint: float | None = None
         self.session_save_error: str | None = None
         self.subagents: list[Subagent] = []
+        self.mcp_servers: dict[str, McpServer] = {}
         self.viewed: str | None = None
         self.main_top_line: int | None = None
         self.panel_index: int | None = None
@@ -318,6 +328,7 @@ class VinApp:
                 finally:
                     self.loading_model = False
                     self.app.invalidate()
+            await self.start_mcp_servers()
             while not self.app.is_done:
                 if self.queued_prompts and not self.queue_paused:
                     text = self.queued_prompts.popleft()
@@ -451,6 +462,7 @@ class VinApp:
                     except asyncio.CancelledError:
                         pass
                     self.pending_reply = None
+                self.stop_mcp_servers()
 
     def run_conversation(self) -> None:
         try:
@@ -650,3 +662,9 @@ class VinApp:
             return None
         self.view_subagent(choice)
         return None
+
+    async def start_mcp_servers(self) -> None:
+        return await mcp.start_mcp_servers(self)
+
+    def stop_mcp_servers(self) -> None:
+        return mcp.stop_mcp_servers(self)

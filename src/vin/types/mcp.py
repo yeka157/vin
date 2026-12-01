@@ -9,3 +9,9 @@ class McpTool(TypedDict):
     name: str
     description: str
     input_schema: dict[str, JSONValue]
+
+
+class McpServerConfig(TypedDict):
+    command: str
+    args: list[str]
+    env: dict[str, str]

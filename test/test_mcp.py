@@ -10,7 +10,7 @@ import time
 from typing import cast
 import unittest
 
-from vin.mcp import McpError, McpServer
+from vin.mcp import McpError, McpServer, load_mcp_config, save_project_answer, saved_project_answer
 
 FAKE_SERVER = str(Path(__file__).with_name("fake_mcp_server.py"))
 
@@ -134,6 +134,65 @@ class McpServerTests(unittest.TestCase):
 
     def test_stop_before_start_does_nothing(self) -> None:
         self.server().stop()
+
+
+class McpConfigTests(unittest.TestCase):
+    def setUp(self) -> None:
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.folder = Path(temporary.name)
+        self.path = self.folder / "mcp.json"
+
+    def write(self, data: object) -> None:
+        _ = self.path.write_text(json.dumps(data) if not isinstance(data, str) else data, encoding="utf-8")
+
+    def test_no_file_means_no_servers_and_no_problems(self) -> None:
+        self.assertEqual(load_mcp_config(self.path), ({}, []))
+
+    def test_a_broken_file_is_one_problem(self) -> None:
+        self.write("{not json")
+        self.assertEqual(load_mcp_config(self.path), ({}, [f"{self.path}: not valid JSON."]))
+        self.write({"servers": {}})
+        self.assertEqual(load_mcp_config(self.path), ({}, [f'{self.path}: expected {{"mcpServers": {{...}}}}.']))
+
+    def test_valid_entries_load_and_bad_ones_are_named(self) -> None:
+        self.write({"mcpServers": {
+            "playwright": {"command": "npx", "args": ["@playwright/mcp@latest"], "env": {"DEBUG": "1"}},
+            "plain": {"command": "server"},
+            "bad name": {"command": "x"},
+            "no-command": {"args": []},
+            "bad-args": {"command": "x", "args": "--flag"},
+            "bad-env": {"command": "x", "env": {"PORT": 8080}},
+            "not-a-dict": "npx",
+        }})
+        servers, problems = load_mcp_config(self.path)
+        self.assertEqual(servers, {
+            "playwright": {"command": "npx", "args": ["@playwright/mcp@latest"], "env": {"DEBUG": "1"}},
+            "plain": {"command": "server", "args": [], "env": {}},
+        })
+        needs = 'needs a "command" string, an "args" list of strings and an "env" of strings.'
+        self.assertEqual(problems, [
+            f"{self.path}: server name 'bad name' may only use letters, digits, - and _.",
+            *[f"{self.path}: server {name} {needs}" for name in ("no-command", "bad-args", "bad-env", "not-a-dict")],
+        ])
+
+    def test_the_project_answer_is_remembered_until_the_file_changes(self) -> None:
+        answers = self.folder / "answers" / "mcp_projects.json"
+        self.write({"mcpServers": {}})
+        self.assertIsNone(saved_project_answer(self.path, answers))
+        save_project_answer(self.path, True, answers)
+        self.assertTrue(saved_project_answer(self.path, answers))
+        self.assertEqual(answers.stat().st_mode & 0o777, 0o600)
+
+        self.write({"mcpServers": {"new": {"command": "x"}}})
+        self.assertIsNone(saved_project_answer(self.path, answers), "A changed file asks again.")
+        save_project_answer(self.path, False, answers)
+        self.assertIs(saved_project_answer(self.path, answers), False)
+
+        _ = answers.write_text("{broken", encoding="utf-8")
+        self.assertIsNone(saved_project_answer(self.path, answers))
+        save_project_answer(self.path, True, answers)
+        self.assertTrue(saved_project_answer(self.path, answers))
 
 
 if __name__ == "__main__":

@@ -1,20 +1,27 @@
+import hashlib
 import itertools
 import json
 import os
 from pathlib import Path
 import queue
+import re
 import signal
 import subprocess
 import threading
 import time
 from typing import TextIO, cast
 
+from vin.auth.credentials import save_private_json
 from vin.types.data import JSONValue, is_list, is_record, json_value
-from vin.types.mcp import McpTool
+from vin.types.mcp import McpServerConfig, McpTool
 
 STARTUP_TIMEOUT = 30
 CALL_TIMEOUT = 120
 PROTOCOL_VERSION = "2025-06-18"
+MCP_CONFIG_PATH = Path.home() / ".config" / "vin" / "mcp.json"
+MCP_ANSWERS_PATH = Path.home() / ".config" / "vin" / "mcp_projects.json"
+MCP_LOG_DIR = Path.home() / ".local" / "share" / "vin" / "mcp"
+SERVER_NAME = re.compile(r"[A-Za-z0-9_-]+")
 
 
 class McpError(Exception):
@@ -42,6 +49,7 @@ class McpServer:
         self._pending: dict[int, queue.Queue[dict[str, object] | None]] = {}
         self._lock = threading.Lock()
         self._reader: threading.Thread | None = None
+        self._stopped = False
 
     def start(self, timeout: float = STARTUP_TIMEOUT) -> None:
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -59,6 +67,9 @@ class McpServer:
                 )
             except FileNotFoundError:
                 raise McpError(f"command not found: {self.command}")
+            if self._stopped:
+                self.stop()
+                raise McpError(f"MCP server {self.name} was stopped.")
             self._reader = threading.Thread(target=self._read_loop, daemon=True)
             self._reader.start()
             self.request(
@@ -219,6 +230,7 @@ class McpServer:
         return f"Tool error: {joined}" if result.get("isError") is True else joined
 
     def stop(self) -> None:
+        self._stopped = True
         if self.process is None:
             return
         try:
@@ -240,3 +252,77 @@ class McpServer:
             self._reader.join(timeout=1)
         if self.process.stdout is not None:
             self.process.stdout.close()
+
+
+def load_mcp_config(path: Path) -> tuple[dict[str, McpServerConfig], list[str]]:
+    if not path.exists():
+        return {}, []
+    try:
+        data = cast(object, json.loads(path.read_text(encoding="utf-8")))
+    except OSError, ValueError:
+        return {}, [f"{path}: not valid JSON."]
+    entries = data.get("mcpServers") if is_record(data) else None
+    if not is_record(entries):
+        return {}, [f'{path}: expected {{"mcpServers": {{...}}}}.']
+    servers: dict[str, McpServerConfig] = {}
+    problems: list[str] = []
+    for name, entry in entries.items():
+        if not SERVER_NAME.fullmatch(name):
+            problems.append(
+                f"{path}: server name {name!r} may only use letters, digits, - and _."
+            )
+            continue
+
+        command = entry.get("command") if is_record(entry) else None
+        args = entry.get("args", []) if is_record(entry) else None
+        env = entry.get("env", {}) if is_record(entry) else None
+
+        valid_command = isinstance(command, str) and command != ""
+        valid_args = is_list(args) and all(isinstance(item, str) for item in args)
+        valid_env = is_record(env) and all(
+            isinstance(value, str) for value in env.values()
+        )
+        if not (valid_command and valid_args and valid_env):
+            problems.append(
+                f'{path}: server {name} needs a "command" string, an "args" list of strings and an "env" of strings.'
+            )
+            continue
+        if not isinstance(command, str) or not is_list(args) or not is_record(env):
+            continue
+        servers[name] = {
+            "command": command,
+            "args": [str(item) for item in args],
+            "env": {key: str(value) for key, value in env.items()},
+        }
+    return servers, problems
+
+
+def saved_project_answer(
+    path: Path, answers_path: Path = MCP_ANSWERS_PATH
+) -> bool | None:
+    try:
+        answers = cast(object, json.loads(answers_path.read_text(encoding="utf-8")))
+    except OSError, ValueError:
+        return None
+    saved = answers.get(str(path.resolve())) if is_record(answers) else None
+    if not is_record(saved) or saved.get("sha256") != _file_hash(path):
+        return None
+    start = saved.get("start")
+    return start if isinstance(start, bool) else None
+
+
+def save_project_answer(
+    path: Path, start: bool, answers_path: Path = MCP_ANSWERS_PATH
+) -> None:
+    loaded: object = {}
+    try:
+        loaded = cast(object, json.loads(answers_path.read_text(encoding="utf-8")))
+    except OSError, ValueError:
+        pass
+    answers: dict[str, object] = dict(loaded) if is_record(loaded) else {}
+    answers[str(path.resolve())] = {"sha256": _file_hash(path), "start": start}
+    _ = save_private_json(answers_path, answers)
+
+
+def _file_hash(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
