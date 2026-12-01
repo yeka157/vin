@@ -242,7 +242,9 @@ def transcript_lines(
                     )
                 )
                 if group_headers is not None:
-                    group_headers.append((start_line, len(parts), first_tool, "expanded"))
+                    group_headers.append(
+                        (start_line, len(parts), first_tool, "expanded")
+                    )
 
             if expanded:
                 now = monotonic()
@@ -380,7 +382,11 @@ class TranscriptControl(UIControl):
     def selection(self) -> tuple[Position, Position] | None:
         if self.anchor is None or self.focus is None or self.anchor == self.focus:
             return None
-        return (self.anchor, self.focus) if self.anchor <= self.focus else (self.focus, self.anchor)
+        return (
+            (self.anchor, self.focus)
+            if self.anchor <= self.focus
+            else (self.focus, self.anchor)
+        )
 
     def selected_columns(self, line: int) -> tuple[int, int | None] | None:
         """The selected column range [start, end) on one line, or None."""
@@ -406,7 +412,11 @@ class TranscriptControl(UIControl):
         # Drop the transcript's left margin from whole lines, keeping indentation inside them.
         whole = rows if start == 0 else rows[1:]
         kept = rows[: len(rows) - len(whole)]
-        return "\n".join([*kept, *textwrap.dedent("\n".join(whole)).split("\n")]) if whole else "\n".join(rows)
+        return (
+            "\n".join([*kept, *textwrap.dedent("\n".join(whole)).split("\n")])
+            if whole
+            else "\n".join(rows)
+        )
 
     def clear_selection(self) -> None:
         self.anchor = self.focus = None

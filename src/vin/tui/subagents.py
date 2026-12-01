@@ -28,11 +28,15 @@ def apply_subagent_event(subagent: Subagent, event: ReplyEvent) -> None:
             last["streaming"] = False
         value = event[1]
         name = value["name"] if isinstance(value, dict) else value
-        detail = value["detail"] if isinstance(value, dict) and "detail" in value else ""
+        detail = (
+            value["detail"] if isinstance(value, dict) and "detail" in value else ""
+        )
         transcript.append(start_tool(name, detail, monotonic()))
     elif event[0] == "tool_finished" or event[0] == "tool_failed":
         value = event[1]
-        output = value["output"] if isinstance(value, dict) and "output" in value else None
+        output = (
+            value["output"] if isinstance(value, dict) and "output" in value else None
+        )
         for entry in reversed(transcript):
             if entry["role"] == "tool" and entry["status"] == "running":
                 end_tool(
@@ -124,6 +128,7 @@ def panel_text(
                 else monotonic() - agent["started_at"]
             )
             tokens = short_tokens(agent["tokens"])
+
             text = f"{marker} task {agent['description']} · {activity} {format_duration(elapsed)} · ↓ {tokens} tokens"
 
         style = "fg:#a5b4fc bold" if index == selected else "class:placeholder"

@@ -172,7 +172,8 @@ class VinApp:
                     "role": "notice",
                     "transient": True,
                     "content": Text(
-                        f"{frame} {self.activity()} ({format_duration(elapsed)})", style="dim"
+                        f"{frame} {self.activity()} ({format_duration(elapsed)})",
+                        style="dim",
                     ),
                 }
             )
@@ -261,8 +262,15 @@ class VinApp:
         tab: int = 0,
     ) -> list[ModelMetadata] | int | None:
         return await model_menu.pick_models(
-            self, title, models, multi=multi, action=action, current=current, search=search,
-            tabs=tabs, tab=tab,
+            self,
+            title,
+            models,
+            multi=multi,
+            action=action,
+            current=current,
+            search=search,
+            tabs=tabs,
+            tab=tab,
         )
 
     async def change_model(self) -> str | Text | None:

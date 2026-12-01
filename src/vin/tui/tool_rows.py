@@ -16,9 +16,15 @@ KEEP_CHARS = 4_000
 OPEN_LINES = 12
 NESTED_ROWS = 3
 SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
-MARKS = {"finished": ("✓", "dim"), "failed": ("✗", "red"), "interrupted": ("◌", "yellow")}
+MARKS = {
+    "finished": ("✓", "dim"),
+    "failed": ("✗", "red"),
+    "interrupted": ("◌", "yellow"),
+}
 # ANSI escape sequences and control characters other than newline and tab.
-CONTROL = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|[\x00-\x08\x0b-\x1f\x7f]")
+CONTROL = re.compile(
+    r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|[\x00-\x08\x0b-\x1f\x7f]"
+)
 
 
 def short_duration(seconds: float) -> str:
@@ -77,7 +83,10 @@ def start_tool(name: str, detail: str, now: float) -> ToolEntry:
 
 
 def end_tool(
-    entry: ToolEntry, status: Literal["finished", "failed"], output: str | None, now: float
+    entry: ToolEntry,
+    status: Literal["finished", "failed"],
+    output: str | None,
+    now: float,
 ) -> None:
     entry["status"] = status
     if "started_at" in entry:
@@ -98,7 +107,9 @@ def interrupt_tool(
     entry["content"] = row_text(entry)
 
 
-def row_text(entry: ToolEntry, now: float | None = None, width: int | None = None) -> Text:
+def row_text(
+    entry: ToolEntry, now: float | None = None, width: int | None = None
+) -> Text:
     """`✓ bash uv run pytest · exit 1 · 7.8s`; running rows show a spinner and the time so far.
 
     With a width, the title is cut with `…` so the row fits; the description is never cut.
@@ -111,7 +122,8 @@ def row_text(entry: ToolEntry, now: float | None = None, width: int | None = Non
         mark, mark_style = MARKS[status]
     detail = entry.get("detail", "")
     title = Text(
-        entry.get("label") or (f"{entry['name']} {detail}" if detail else entry["name"]),
+        entry.get("label")
+        or (f"{entry['name']} {detail}" if detail else entry["name"]),
         style="red" if status == "failed" else "dim",
     )
     description = Text()
@@ -150,9 +162,16 @@ def output_text(entry: ToolEntry) -> Text:
     shown = lines[-OPEN_LINES:] if entry["status"] == "failed" else lines[:OPEN_LINES]
     text = Text("\n".join(shown), style="dim")
     if hidden:
-        note = f"… {hidden} earlier lines" if entry["status"] == "failed" else f"… {hidden} more lines"
-        text = Text("\n").join([Text(note, style="dim italic"), text] if entry["status"] == "failed"
-                               else [text, Text(note, style="dim italic")])
+        note = (
+            f"… {hidden} earlier lines"
+            if entry["status"] == "failed"
+            else f"… {hidden} more lines"
+        )
+        text = Text("\n").join(
+            [Text(note, style="dim italic"), text]
+            if entry["status"] == "failed"
+            else [text, Text(note, style="dim italic")]
+        )
     return text
 
 

@@ -26,7 +26,8 @@ if TYPE_CHECKING:
     from vin.tui.app import VinApp
 
 
-async def stream_reply(owner: "VinApp", text: str, *, compact_only: bool = False
+async def stream_reply(
+    owner: "VinApp", text: str, *, compact_only: bool = False
 ) -> Literal["error", "rate_limit"] | None:
     events = ReplyEvents()
     cancel_event = Event()
@@ -62,9 +63,7 @@ async def stream_reply(owner: "VinApp", text: str, *, compact_only: bool = False
             except Exception as error:
                 message = "Could not refresh ChatGPT sign-in. Please try again."
                 if isinstance(error, TokenExchangeError) and error.requires_login:
-                    message = (
-                        "ChatGPT sign-in has expired. Sign in again with /login."
-                    )
+                    message = "ChatGPT sign-in has expired. Sign in again with /login."
                 owner.transcript.append(
                     {"role": "notice", "content": Text(message, style="red")}
                 )
@@ -149,8 +148,16 @@ async def stream_reply(owner: "VinApp", text: str, *, compact_only: bool = False
             ):
                 value = event[1]
                 name = value["name"] if isinstance(value, dict) else value
-                detail = value["detail"] if isinstance(value, dict) and "detail" in value else ""
-                output = value["output"] if isinstance(value, dict) and "output" in value else None
+                detail = (
+                    value["detail"]
+                    if isinstance(value, dict) and "detail" in value
+                    else ""
+                )
+                output = (
+                    value["output"]
+                    if isinstance(value, dict) and "output" in value
+                    else None
+                )
                 state: Literal["running", "finished", "failed"] = (
                     "running"
                     if kind == "tool_started"

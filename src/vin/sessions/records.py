@@ -91,7 +91,14 @@ def validate_session(record: object, project_dir: Pathish) -> None:
         ):
             raise ValueError("Invalid saved mesasge content.")
 
-        for field in ("streaming", "intermediate", "expanded", "persist", "transient", "open"):
+        for field in (
+            "streaming",
+            "intermediate",
+            "expanded",
+            "persist",
+            "transient",
+            "open",
+        ):
             if (
                 field in entry
                 and type(cast(dict[str, object], entry)[field]) is not bool
@@ -111,7 +118,15 @@ def validate_session(record: object, project_dir: Pathish) -> None:
         if entry.get("status") not in ("running", "finished", "failed", "interrupted"):
             raise ValueError("Invalid saved tool status.")
 
-        for field in ("detail", "label", "diff", "output", "summary", "task_id", "calls"):
+        for field in (
+            "detail",
+            "label",
+            "diff",
+            "output",
+            "summary",
+            "task_id",
+            "calls",
+        ):
             if field in entry and not isinstance(
                 cast(dict[str, object], entry)[field], str
             ):
@@ -161,7 +176,7 @@ def validate_session(record: object, project_dir: Pathish) -> None:
 
     try:
         json.dumps(record, allow_nan=False)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         raise ValueError("Session data cannot be saved as JSON.") from None
 
 
