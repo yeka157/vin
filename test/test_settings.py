@@ -563,7 +563,6 @@ class TasksCommandTests(unittest.TestCase):
 
     def test_lists_every_subagent_newest_first_and_opens_the_chosen_one(self) -> None:
         self.app.subagents = [subagent("call_a", "Old"), subagent("call_b", "New", "failed")]
-        self.app.panel_start = 2
         self.app.panel_index = 0
         self.inline.return_value = "call_a"
 

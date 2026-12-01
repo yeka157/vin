@@ -18,6 +18,8 @@ from prompt_toolkit.formatted_text import StyleAndTextTuples
 from prompt_toolkit.input import DummyInput
 from prompt_toolkit.key_binding import KeyPress
 from prompt_toolkit.keys import Keys
+from prompt_toolkit.layout import ConditionalContainer, HSplit, Window
+from prompt_toolkit.layout.layout import walk
 from prompt_toolkit.output import DummyOutput
 from rich.markdown import Markdown
 from rich.text import Text
@@ -131,25 +133,28 @@ class SubagentTranscriptTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(any(text in content for _, content in main for text in ("Looking.", "Found it.", "storage.py")))
         self.assertIsNone(self.owner.last_usage)
 
-    async def test_a_new_turn_hides_the_previous_turns_subagents_but_compaction_does_not(self) -> None:
+    async def test_the_panel_shows_only_running_subagents_and_a_new_turn_clears_the_selection(self) -> None:
         old: Subagent = {"id": "call_old", "description": "x", "status": "finished", "started_at": 0.0,
                          "duration": 1.0, "tokens": 0, "transcript": []}
         self.owner.subagents = [old]
         self.owner.panel_index = 1
         task, events = await self.start_turn()
 
-        self.assertEqual((self.owner.panel_start, self.owner.panel_index), (1, None))
+        self.assertIsNone(self.owner.panel_index)
         self.assertEqual(self.owner.panel_agents(), [])
         await self.emit(events, ("tool_started", TASK_STARTED))
         self.assertEqual([agent["id"] for agent in self.owner.panel_agents()], ["call_task"])
-        await self.emit(events, ("tool_finished", "task"), ("text", "Done"), ("complete", None))
+        self.owner.panel_index = 1
+        await self.emit(events, ("tool_finished", "task"))
+        self.assertEqual((self.owner.panel_agents(), self.owner.panel_index), ([], None))
+        await self.emit(events, ("text", "Done"), ("complete", None))
         await asyncio.wait_for(task, 2)
 
-        self.owner.panel_start = 0
+        self.owner.panel_index = 0
         compaction = asyncio.create_task(self.owner.stream_reply("", compact_only=True))
         self.owner.pending_reply = compaction
         await asyncio.sleep(0)
-        self.assertEqual(self.owner.panel_start, 0)
+        self.assertEqual(self.owner.panel_index, 0, "Compaction leaves the selection alone.")
         await self.wait_until(lambda: self.stream.call_count == 2)
         self.assertNotIn("subagents", self.stream.call_args.kwargs)
         compaction.cancel()
@@ -252,8 +257,9 @@ class ApplySubagentEventTests(unittest.TestCase):
         self.assertEqual(rows(of=subagent), [("user", "p"), ("assistant", "One"), ("assistant", "Two")])
 
 
-def subagent(task_id: str, description: str) -> Subagent:
-    return {"id": task_id, "description": description, "status": "finished", "started_at": 0.0,
+def subagent(task_id: str, description: str,
+             status: Literal["running", "finished"] = "finished") -> Subagent:
+    return {"id": task_id, "description": description, "status": status, "started_at": 0.0,
             "duration": 4.0, "tokens": 900,
             "transcript": [{"role": "user", "content": f"Prompt for {description}"},
                            {"role": "assistant", "content": f"Answer for {description}"}]}
@@ -307,9 +313,8 @@ class AgentPanelKeyTests(unittest.IsolatedAsyncioTestCase):
         self.buffer = self.owner.session.default_buffer
         self.buffer.accept_handler = self.owner.accept_input
         self.owner.transcript = [{"role": "user", "content": "Main prompt"}]
-        self.owner.subagents = [subagent("call_old", "Earlier"), subagent("call_a", "Find sessions"),
-                                subagent("call_b", "Run tests")]
-        self.owner.panel_start = 1
+        self.owner.subagents = [subagent("call_old", "Earlier"), subagent("call_a", "Find sessions", "running"),
+                                subagent("call_b", "Run tests", "running")]
         self.buffer.document = Document("line one\nline two", cursor_position=len("line one\nline two"))
 
     async def asyncTearDown(self) -> None:
@@ -332,7 +337,7 @@ class AgentPanelKeyTests(unittest.IsolatedAsyncioTestCase):
     def visible(self) -> list[str]:
         return [str(entry["content"]) for entry in self.owner.get_transcript_entries()]
 
-    async def test_panel_lists_only_the_latest_turn_under_the_session_title(self) -> None:
+    async def test_panel_lists_only_running_subagents_under_the_session_title(self) -> None:
         self.owner.session_record = new_session(self.project, "Review the queue")
         self.assertEqual([agent["id"] for agent in self.owner.panel_agents()], ["call_a", "call_b"])
         window_text = plain(subagents.panel_text(self.owner.panel_agents(), None, None, "Review the queue"))
@@ -382,7 +387,8 @@ class AgentPanelKeyTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.owner.panel_index)
         self.assertEqual(self.buffer.document.cursor_position_row, 1)
 
-        self.owner.panel_start = len(self.owner.subagents)
+        for agent in self.owner.subagents:
+            agent["status"] = "finished"
         self.press(Keys.Down)
         self.assertIsNone(self.owner.panel_index)
 
@@ -400,7 +406,40 @@ class AgentPanelKeyTests(unittest.IsolatedAsyncioTestCase):
     async def test_clear_resets_the_panel_and_view(self) -> None:
         self.owner.viewed = "call_a"
         self.owner.handle_command("/clear")
-        self.assertEqual((self.owner.subagents, self.owner.panel_start, self.owner.viewed), ([], 0, None))
+        self.assertEqual((self.owner.subagents, self.owner.viewed), ([], None))
+
+    async def test_down_while_browsing_history_moves_through_history_not_into_the_panel(self) -> None:
+        self.buffer.history.append_string("first")
+        self.buffer.history.append_string("second")
+        self.buffer.reset()
+        self.buffer.load_history_if_not_yet_loaded()
+        for _ in range(100):
+            if self.buffer.working_index == 2:
+                break
+            await asyncio.sleep(0)
+        self.press(Keys.Up)
+        self.assertEqual(self.buffer.text, "second")
+        self.press(Keys.Down)
+        self.assertEqual((self.buffer.text, self.owner.panel_index), ("", None))
+        self.press(Keys.Down)
+        self.assertEqual(self.owner.panel_index, 0, "At the end of history Down enters the panel.")
+
+    async def test_a_subagent_ending_keeps_the_selection_on_a_row_that_exists(self) -> None:
+        self.owner.panel_index = 2
+        self.owner.subagents[2]["status"] = "finished"
+        self.owner.clamp_panel()
+        self.assertEqual(self.owner.panel_index, 1)
+        self.owner.subagents[1]["status"] = "finished"
+        self.owner.clamp_panel()
+        self.assertIsNone(self.owner.panel_index, "With none running the panel is gone, so is the selection.")
+
+    async def test_the_panel_sits_below_the_input_box(self) -> None:
+        parent = next(item for item in walk(self.owner.app.layout.container)
+                      if isinstance(item, HSplit) and self.owner.input_window in item.children)
+        below = parent.children[parent.children.index(self.owner.input_window) + 1:]
+        self.assertIsInstance(below[0], Window)
+        self.assertEqual(cast(Window, below[0]).char, "─")
+        self.assertIsInstance(below[1], ConditionalContainer)
 
 
 if __name__ == "__main__":

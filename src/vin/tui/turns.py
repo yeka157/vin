@@ -44,7 +44,6 @@ async def stream_reply(owner: "VinApp", text: str, *, compact_only: bool = False
     owner.tool_status = None
 
     if not compact_only:
-        owner.panel_start = len(owner.subagents)
         owner.panel_index = None
 
     try:
@@ -191,6 +190,7 @@ async def stream_reply(owner: "VinApp", text: str, *, compact_only: bool = False
                             subagent,
                             "failed" if kind == "tool_failed" else "finished",
                         )
+                        owner.clamp_panel()
                         subagent = None
             elif event[0] == "subagent":
                 target = next(
@@ -264,6 +264,7 @@ async def stream_reply(owner: "VinApp", text: str, *, compact_only: bool = False
             interrupt_tool(tool_entry, interrupted_state, monotonic())
             if subagent is not None:
                 finish_subagent(subagent, interrupted_state)
+                owner.clamp_panel()
         if not completed and events.tools_used.is_set():
             owner.messages[:] = close_open_calls(list(request)) + [
                 {

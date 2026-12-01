@@ -217,6 +217,8 @@ def create_bindings(app: "VinApp") -> KeyBindings:
             and bool(app.panel_agents())
             and app.session.default_buffer.complete_state is None
             and document.cursor_position_row == document.line_count - 1
+            and app.session.default_buffer.working_index
+            == len(app.session.default_buffer.history.get_strings())
         )
 
     @bindings.add("down", filter=Condition(can_enter_panel))

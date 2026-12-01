@@ -156,6 +156,7 @@ def build_workspace(app: "VinApp") -> None:
             ),
             Window(height=1, char="─", style="class:input-border"),
             app.input_window,
+            Window(height=1, char="─", style="class:input-border"),
             ConditionalContainer(
                 Window(
                     FormattedTextControl(
@@ -176,7 +177,6 @@ def build_workspace(app: "VinApp") -> None:
                 ),
                 filter=Condition(lambda: bool(app.panel_agents())),
             ),
-            Window(height=1, char="─", style="class:input-border"),
             Window(
                 FormattedTextControl(lambda: app.model_indicator_text()),
                 height=1,

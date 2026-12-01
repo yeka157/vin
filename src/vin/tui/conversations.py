@@ -106,7 +106,6 @@ async def resume_conversation(owner: "VinApp", query: str | None = None) -> str 
     owner.last_usage = None
     owner.transcript = transcript
     owner.subagents = restore_subagents(record)
-    owner.panel_start = len(owner.subagents)
     owner.viewed = None
     owner.panel_index = None
     owner.session_record = deepcopy(record)

@@ -94,7 +94,6 @@ class VinApp:
         self.session_save_error: str | None = None
         self.subagents: list[Subagent] = []
         self.viewed: str | None = None
-        self.panel_start = 0
         self.panel_index: int | None = None
         self.settings: Settings = DEFAULT_SETTINGS.copy()
         self.openrouter: OpenRouterAccount | None = None
@@ -127,7 +126,12 @@ class VinApp:
         return await accounts.sign_in_openrouter(self)
 
     def panel_agents(self) -> list[Subagent]:
-        return self.subagents[self.panel_start :]
+        return [agent for agent in self.subagents if agent["status"] == "running"]
+
+    def clamp_panel(self) -> None:
+        count = len(self.panel_agents())
+        if self.panel_index is not None:
+            self.panel_index = min(self.panel_index, count) if count else None
 
     def viewed_subagent(self) -> Subagent | None:
         return next(
@@ -449,7 +453,6 @@ class VinApp:
                 }
             )
             self.subagents = []
-            self.panel_start = 0
             self.viewed = None
             self.panel_index = None
         elif text == "/help":
