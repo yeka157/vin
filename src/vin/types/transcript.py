@@ -39,6 +39,8 @@ class ToolEntry(EntryFlags):
     output: NotRequired[str]
     summary: NotRequired[str]
     open: NotRequired[bool]
+    task_id: NotRequired[str]
+    calls: NotRequired[str]
 
 
 class NoticeEntry(EntryFlags):

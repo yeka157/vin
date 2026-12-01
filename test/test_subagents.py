@@ -36,7 +36,8 @@ from vin.tui.app import VinApp
 from vin.tui.layout import build_workspace
 from vin.types.auth import Credentials
 from vin.types.history import History
-from vin.types.transcript import Subagent, TranscriptEntry
+from vin.tui.tool_rows import end_tool, start_tool
+from vin.types.transcript import GroupHeader, Subagent, ToolEntry, TranscriptEntry
 
 
 TASK_STARTED: ToolStarted = {"name": "task", "detail": "Find sessions", "task_id": "call_task",
@@ -129,7 +130,9 @@ class SubagentTranscriptTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((subagent["duration"], subagent["tokens"]), (5.0, 100))
 
         main = rows(self.owner.transcript)
-        self.assertIn(("tool", "✓ task Find sessions · 5.0s"), main)
+        self.assertIn(("tool", "✓ task Find sessions · 1 tool call · 100 tokens · 5.0s"), main)
+        task_row = next(entry for entry in self.owner.transcript if entry["role"] == "tool")
+        self.assertEqual(task_row.get("task_id"), "call_task")
         self.assertFalse(any(text in content for _, content in main for text in ("Looking.", "Found it.", "storage.py")))
         self.assertIsNone(self.owner.last_usage)
 
@@ -230,6 +233,45 @@ class SubagentTranscriptTests(unittest.IsolatedAsyncioTestCase):
         self.owner.header = Markdown("Vin")
         self.owner.handle_command("/clear")
         self.assertEqual(self.owner.subagents, [])
+
+
+class NestedTaskRowTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.task: ToolEntry = start_tool("task", "Find sessions", 100.0)
+        self.task["task_id"] = "call_task"
+        self.task["expanded"] = True
+        self.calls: list[ToolEntry] = []
+        for name in "abcde":
+            call = start_tool("read", f"{name}.py", 100.0)
+            end_tool(call, "finished", f"contents of {name}", 100.1)
+            self.calls.append(call)
+        self.agent: Subagent = {"id": "call_task", "description": "Find sessions", "status": "running",
+                                "started_at": 100.0, "duration": None, "tokens": 0,
+                                "transcript": [{"role": "user", "content": "Find them."}, *self.calls]}
+
+    def render(self) -> tuple[list[str], list[GroupHeader]]:
+        headers: list[GroupHeader] = []
+        lines = transcript.transcript_lines([self.task, {"role": "assistant", "content": "Done."}], 80, 24,
+                                            group_headers=headers, subagents=[self.agent])
+        return ["".join(fragment[1] for fragment in line).rstrip() for line in lines], headers
+
+    def test_a_running_task_row_shows_its_latest_three_calls_under_it(self) -> None:
+        text, headers = self.render()
+        self.assertTrue(text[1].startswith("  ") and "task Find sessions" in text[1])
+        self.assertEqual(text[2:6], ["    … 2 earlier calls", "    ✓ read c.py · 0.1s",
+                                     "    ✓ read d.py · 0.1s", "    ✓ read e.py · 0.1s"])
+        self.assertEqual([(start, target) for start, _, target, flag in headers if flag == "open"],
+                         [(3, self.calls[2]), (4, self.calls[3]), (5, self.calls[4])],
+                         "Each nested row opens its own output.")
+
+    def test_a_short_task_has_no_earlier_line_and_a_finished_one_has_no_nested_rows(self) -> None:
+        self.agent["transcript"] = self.agent["transcript"][:3]
+        text, _ = self.render()
+        self.assertEqual(text[2:4], ["    ✓ read a.py · 0.1s", "    ✓ read b.py · 0.1s"])
+        self.agent["status"] = "finished"
+        end_tool(self.task, "finished", "Found them.", 104.0)
+        text, _ = self.render()
+        self.assertFalse(any("read" in line for line in text))
 
 
 class ApplySubagentEventTests(unittest.TestCase):

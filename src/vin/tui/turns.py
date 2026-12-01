@@ -16,7 +16,7 @@ from vin.provider.events import ReplyEvents
 from vin.provider.openrouter import stream_openrouter_response
 from vin.tui.menus import task_is_cancelling
 from vin.tui.subagents import apply_subagent_event, finish_subagent
-from vin.tui.tool_rows import end_tool, interrupt_tool, start_tool
+from vin.tui.tool_rows import end_tool, interrupt_tool, short_tokens, start_tool
 from vin.tui.transcript import format_duration
 from vin.types.auth import AccountRecord, OpenRouterAccount
 from vin.types.settings import ReplyOptions
@@ -177,7 +177,24 @@ async def stream_reply(owner: "VinApp", text: str, *, compact_only: bool = False
                             ],
                         }
                         owner.subagents.append(subagent)
+                        tool_entry["task_id"] = value["task_id"]
                 elif tool_entry is not None:
+                    if subagent is not None:
+                        finish_subagent(
+                            subagent,
+                            "failed" if kind == "tool_failed" else "finished",
+                        )
+                        if kind == "tool_finished":
+                            count = sum(
+                                1
+                                for item in subagent["transcript"]
+                                if item["role"] == "tool"
+                            )
+                            tool_entry["calls"] = (
+                                f"{count} tool call{'' if count == 1 else 's'} · {short_tokens(subagent['tokens'])} tokens"
+                            )
+                        owner.clamp_panel()
+                        subagent = None
                     end_tool(
                         tool_entry,
                         "failed" if kind == "tool_failed" else "finished",
@@ -185,13 +202,6 @@ async def stream_reply(owner: "VinApp", text: str, *, compact_only: bool = False
                         monotonic(),
                     )
                     tool_entry = None
-                    if subagent is not None:
-                        finish_subagent(
-                            subagent,
-                            "failed" if kind == "tool_failed" else "finished",
-                        )
-                        owner.clamp_panel()
-                        subagent = None
             elif event[0] == "subagent":
                 target = next(
                     (

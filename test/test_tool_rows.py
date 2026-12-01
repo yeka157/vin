@@ -73,6 +73,13 @@ class RowTextTests(unittest.TestCase):
         old: ToolEntry = {"role": "tool", "name": "read", "detail": "a.py", "status": "finished", "content": "x"}
         self.assertEqual(row_text(old).plain, "✓ read a.py")
 
+    def test_a_finished_task_row_shows_its_calls_and_tokens(self) -> None:
+        entry = start_tool("task", "Find sessions", 100.0)
+        entry["calls"] = "5 tool calls · 1.2k tokens"
+        end_tool(entry, "finished", "Found them.", 145.0)
+        self.assertEqual(str(entry["content"]), "✓ task Find sessions · 5 tool calls · 1.2k tokens · 45s")
+        self.assertEqual((tool_rows.short_tokens(999), tool_rows.short_tokens(1234)), ("999", "1.2k"))
+
     def test_durations(self) -> None:
         for seconds, text in ((0.04, "0.0s"), (9.96, "10.0s"), (12.4, "12s"), (75, "1m 15s"), (3600, "60m 0s")):
             with self.subTest(seconds=seconds):

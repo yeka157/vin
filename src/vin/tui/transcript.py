@@ -23,11 +23,12 @@ from rich.padding import Padding
 from rich.text import Text
 
 from vin.tui.diff import print_diff as print_tool_diff
-from vin.tui.tool_rows import can_open, output_text, row_text
+from vin.tui.tool_rows import NESTED_ROWS, can_open, output_text, row_text
 from vin.types.transcript import (
     GroupedEntry,
     GroupHeader,
     NoticeEntry,
+    Subagent,
     ToolEntry,
     ToolGroup,
     TranscriptEntry,
@@ -182,6 +183,7 @@ def transcript_lines(
     height: int,
     *,
     group_headers: list[GroupHeader] | None = None,
+    subagents: Sequence[Subagent] = (),
 ) -> list[StyleAndTextTuples]:
     if group_headers is not None:
         group_headers.clear()
@@ -244,14 +246,15 @@ def transcript_lines(
 
             if expanded:
                 now = monotonic()
-                for tool_entry in entry["entries"]:
-                    running = tool_entry["status"] == "running"
+
+                def add_row(tool: ToolEntry, indent: str) -> None:
+                    running = tool["status"] == "running"
                     row_start = len(parts)
                     row_lines = _draw_entry(
-                        tool_entry,
-                        max(width - 2, 1),
+                        tool,
+                        max(width - len(indent), 1),
                         height,
-                        lambda console, tool=tool_entry: print_activity_entry(
+                        lambda console, tool=tool: print_activity_entry(
                             console, tool, now if running else None
                         ),
                         seen,
@@ -259,9 +262,48 @@ def transcript_lines(
                         (int(now * 10),) if running else (),
                     )
                     # Rows sit two columns in from the group header.
-                    add([[("", "  "), *line] for line in row_lines])
-                    if group_headers is not None and can_open(tool_entry):
-                        group_headers.append((row_start, len(parts), tool_entry, "open"))
+                    add([[("", indent), *line] for line in row_lines])
+                    if group_headers is not None and can_open(tool):
+                        group_headers.append((row_start, len(parts), tool, "open"))
+
+                for tool_entry in entry["entries"]:
+                    add_row(tool_entry, "  ")
+                    task = next(
+                        (
+                            item
+                            for item in subagents
+                            if item["id"] == tool_entry.get("task_id")
+                            and item["status"] == "running"
+                        ),
+                        None,
+                    )
+                    if task is not None:
+                        calls = [
+                            item
+                            for item in task["transcript"]
+                            if item["role"] == "tool"
+                        ]
+                        hidden = len(calls) - NESTED_ROWS
+                        if hidden > 0:
+                            add(
+                                [
+                                    [("", "    "), *line]
+                                    for line in _lines(
+                                        _draw(
+                                            max(width - 4, 1),
+                                            height,
+                                            lambda console: console.print(
+                                                Text(
+                                                    f"… {hidden} earlier calls",
+                                                    style="dim",
+                                                )
+                                            ),
+                                        )
+                                    )
+                                ]
+                            )
+                        for call in calls[-NESTED_ROWS:]:
+                            add_row(call, "    ")
             add([[]])
         else:
             activity = entry
@@ -314,6 +356,7 @@ class TranscriptControl(UIControl):
         self,
         get_entries: Callable[[], Sequence[TranscriptEntry]],
         on_copy: Callable[[str], None] | None = None,
+        get_subagents: Callable[[], Sequence[Subagent]] = lambda: (),
     ) -> None:
         self.get_entries = get_entries
         self.on_copy = on_copy
@@ -328,6 +371,7 @@ class TranscriptControl(UIControl):
         self.anchor: Position | None = None
         self.focus: Position | None = None
         self.dragging = False
+        self.get_subagents = get_subagents
 
     def selection(self) -> tuple[Position, Position] | None:
         if self.anchor is None or self.focus is None or self.anchor == self.focus:
@@ -422,6 +466,7 @@ class TranscriptControl(UIControl):
             max(1, width),
             max(1, height or 1),
             group_headers=self.group_headers,
+            subagents=self.get_subagents(),
         ) + [[]]
         if width != self.width:
             # Lines rewrap at a new width, so old positions no longer point at the same text.

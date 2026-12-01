@@ -64,7 +64,9 @@ class VinApp:
         self.selected_model: str | None = None
         self.messages: History = []
         self.transcript: list[TranscriptEntry] = []
-        self.transcript_control = TranscriptControl(self.get_transcript_entries, self.copy_selection)
+        self.transcript_control = TranscriptControl(
+            self.get_transcript_entries, self.copy_selection, lambda: self.subagents
+        )
         self.pending_reply: (
             asyncio.Task[Literal["error", "rate_limit"] | None] | None
         ) = None

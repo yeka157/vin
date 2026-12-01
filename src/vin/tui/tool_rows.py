@@ -14,6 +14,7 @@ from vin.types.transcript import ToolEntry
 
 KEEP_CHARS = 4_000
 OPEN_LINES = 12
+NESTED_ROWS = 3
 SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 MARKS = {"finished": ("✓", "dim"), "failed": ("✗", "red"), "interrupted": ("◌", "yellow")}
 # ANSI escape sequences and control characters other than newline and tab.
@@ -27,6 +28,10 @@ def short_duration(seconds: float) -> str:
         return f"{seconds:.0f}s"
     minutes, rest = divmod(int(seconds), 60)
     return f"{minutes}m {rest}s"
+
+
+def short_tokens(tokens: int) -> str:
+    return f"{tokens / 1000:.1f}k" if tokens >= 1000 else str(tokens)
 
 
 def keep_output(output: str) -> str:
@@ -121,6 +126,8 @@ def row_text(entry: ToolEntry, now: float | None = None, width: int | None = Non
 def _description(entry: ToolEntry, now: float | None) -> list[tuple[str, str]]:
     status = entry["status"]
     parts: list[tuple[str, str]] = []
+    if entry.get("calls"):
+        parts.append((entry.get("calls", ""), "dim"))
     if entry["name"] == "edit" and entry.get("diff"):
         stat = diff_stat(entry.get("diff", ""))
         if stat is not None:

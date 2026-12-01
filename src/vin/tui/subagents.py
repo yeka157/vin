@@ -4,7 +4,7 @@ from typing import Literal, cast
 from prompt_toolkit.formatted_text import StyleAndTextTuples
 from vin.types.events import ReplyEvent
 from vin.sessions.transcript import decode_transcript
-from vin.tui.tool_rows import end_tool, interrupt_tool, start_tool
+from vin.tui.tool_rows import end_tool, interrupt_tool, short_tokens, start_tool
 from vin.tui.transcript import format_duration
 from vin.types.sessions import SessionRecord
 from vin.types.transcript import Subagent, TranscriptEntry
@@ -123,11 +123,7 @@ def panel_text(
                 if agent["duration"] is not None
                 else monotonic() - agent["started_at"]
             )
-            tokens = (
-                f"{agent['tokens'] / 1000:.1f}k"
-                if agent["tokens"] >= 1000
-                else str(agent["tokens"])
-            )
+            tokens = short_tokens(agent["tokens"])
             text = f"{marker} task {agent['description']} · {activity} {format_duration(elapsed)} · ↓ {tokens} tokens"
 
         style = "fg:#a5b4fc bold" if index == selected else "class:placeholder"
