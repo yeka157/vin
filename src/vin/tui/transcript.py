@@ -299,7 +299,7 @@ def transcript_lines(
                                             height,
                                             lambda console: console.print(
                                                 Text(
-                                                    f"… {hidden} earlier calls",
+                                                    f"… {hidden} earlier call{'' if hidden == 1 else 's'}",
                                                     style="dim",
                                                 )
                                             ),

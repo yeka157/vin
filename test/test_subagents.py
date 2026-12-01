@@ -264,6 +264,11 @@ class NestedTaskRowTests(unittest.TestCase):
                          [(3, self.calls[2]), (4, self.calls[3]), (5, self.calls[4])],
                          "Each nested row opens its own output.")
 
+    def test_one_hidden_call_is_named_in_the_singular(self) -> None:
+        self.agent["transcript"] = self.agent["transcript"][:5]
+        text, _ = self.render()
+        self.assertEqual(text[2], "    … 1 earlier call")
+
     def test_a_short_task_has_no_earlier_line_and_a_finished_one_has_no_nested_rows(self) -> None:
         self.agent["transcript"] = self.agent["transcript"][:3]
         text, _ = self.render()
