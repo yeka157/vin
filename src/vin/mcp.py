@@ -23,6 +23,9 @@ MCP_ANSWERS_PATH = Path.home() / ".config" / "vin" / "mcp_projects.json"
 MCP_LOG_DIR = Path.home() / ".local" / "share" / "vin" / "mcp"
 SERVER_NAME = re.compile(r"[A-Za-z0-9_-]+")
 MAX_TOOL_NAME = 64
+BROWSER_VERSION = "0.0.86"
+BROWSER_DIR = Path.home() / ".local" / "share" / "vin" / "browsers"
+BROWSER_PROFILE = Path.home() / ".local" / "share" / "vin" / "browser-profile"
 
 
 class McpError(Exception):
@@ -369,3 +372,22 @@ def call_mcp_tool(name: str, arguments: str, cancel: threading.Event) -> str:
     if not isinstance(values, dict):
         raise ValueError("Tool arguments must be a JSON object.")
     return server.call_tool(tool["name"], values, cancel)
+
+
+def browser_server_config() -> McpServerConfig:
+    return {
+        "command": "npx",
+        "args": [
+            "-y",
+            f"@playwright/mcp@{BROWSER_VERSION}",
+            "--browser",
+            "chromium",
+            "--user-data-dir",
+            str(BROWSER_PROFILE),
+        ],
+        "env": {"PLAYWRIGHT_BROWSERS_PATH": str(BROWSER_DIR)},
+    }
+
+
+def is_builtin_browser(server: McpServer) -> bool:
+    return server.name == "browser" and server.args == browser_server_config()["args"]

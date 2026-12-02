@@ -10,6 +10,8 @@ from vin.mcp import (
     MCP_LOG_DIR,
     McpError,
     McpServer,
+    browser_server_config,
+    is_builtin_browser,
     load_mcp_config,
     save_project_answer,
     saved_project_answer,
@@ -23,6 +25,8 @@ if TYPE_CHECKING:
 
 async def start_mcp_servers(owner: "VinApp") -> None:
     servers, problems = load_mcp_config(MCP_CONFIG_PATH)
+    if owner.settings["browser"] and "browser" not in servers:
+        servers = {"browser": browser_server_config(), **servers}
     project = owner.project_dir / ".mcp.json"
     project_servers, project_problems = load_mcp_config(project)
     problems += project_problems
@@ -71,7 +75,7 @@ async def start_mcp_servers(owner: "VinApp") -> None:
         )
         for name, config in servers.items()
     }
-    set_mcp_servers(owner.mcp_servers)
+    set_mcp_servers(dict(owner.mcp_servers))
     for server in owner.mcp_servers.values():
         owner.app.create_background_task(asyncio.to_thread(_start_one, server))
     owner.app.invalidate()
@@ -120,3 +124,30 @@ def mcp_status(owner: "VinApp") -> Text:
         )
     status.rstrip()
     return status
+
+
+def start_browser(owner: "VinApp") -> None:
+    if "browser" in owner.mcp_servers:
+        return
+    config = browser_server_config()
+    server = McpServer(
+        "browser",
+        config["command"],
+        config["args"],
+        config["env"],
+        MCP_LOG_DIR / "browser.log",
+    )
+    owner.mcp_servers["browser"] = server
+    set_mcp_servers(dict(owner.mcp_servers))
+    owner.app.create_background_task(asyncio.to_thread(_start_one, server))
+    owner.app.invalidate()
+
+
+def stop_browser(owner: "VinApp") -> None:
+    server = owner.mcp_servers.get("browser")
+    if server is None or not is_builtin_browser(server):
+        return
+    server.stop()
+    del owner.mcp_servers["browser"]
+    set_mcp_servers(dict(owner.mcp_servers))
+    owner.app.invalidate()

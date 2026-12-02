@@ -109,7 +109,7 @@ def subagent(task_id: str, description: str, status: Literal["finished", "failed
             "started_at": 0.0, "duration": 1.0, "tokens": 0, "transcript": []}
 
 
-DEFAULTS: Settings = {"subagents": True, "subagent_budget": 8, "search": False, "fetch": True}
+DEFAULTS: Settings = {"subagents": True, "subagent_budget": 8, "search": False, "fetch": True, "browser": False}
 
 
 def changed(**changes: Unpack[SettingsChange]) -> Settings:
@@ -166,7 +166,7 @@ class SettingsFileTests(unittest.TestCase):
     def test_invalid_saved_settings_are_rejected(self) -> None:
         for body in ("not JSON", "[]", '{"subagents":"yes"}', '{"subagent_budget":0}', '{"subagent_budget":33}',
                      '{"subagent_budget":true}', '{"subagent_budget":8.0}', '{"budget":0}', '{"fetch":"no"}',
-                     '{"fetch":null}', '{"search":1}', '{"unknown":true}'):
+                     '{"fetch":null}', '{"search":1}', '{"browser":"on"}', '{"browser":1}', '{"unknown":true}'):
             with self.subTest(body=body):
                 _ = self.destination.write_text(body, encoding="utf-8")
                 with self.assertRaises(RuntimeError) as raised:

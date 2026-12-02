@@ -8,6 +8,7 @@ class Settings(TypedDict):
     subagent_budget: int
     search: bool
     fetch: bool
+    browser: bool
 
 
 class SettingsChange(TypedDict, total=False):
@@ -15,6 +16,7 @@ class SettingsChange(TypedDict, total=False):
     subagent_budget: int
     search: bool
     fetch: bool
+    browser: bool
 
 
 class ReplyOptions(TypedDict, total=False):

@@ -17,6 +17,7 @@ DEFAULT_SETTINGS: Settings = {
     "subagent_budget": 8,
     "search": False,
     "fetch": True,
+    "browser": False,
 }
 # Names an older Vin saved under, mapped to the current ones.
 _RENAMED = {"enabled": "subagents", "budget": "subagent_budget"}
@@ -27,7 +28,7 @@ def valid_settings(value: object) -> bool:
         return False
     budget = value["subagent_budget"]
     return (
-        all(type(value[name]) is bool for name in ("subagents", "search", "fetch"))
+        all(type(value[name]) is bool for name in ("subagents", "search", "fetch", "browser"))
         and type(budget) is int
         and 1 <= budget <= 32
     )

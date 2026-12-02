@@ -672,5 +672,11 @@ class VinApp:
     def stop_mcp_servers(self) -> None:
         return mcp.stop_mcp_servers(self)
 
+    def start_browser(self) -> None:
+        return mcp.start_browser(self)
+
+    def stop_browser(self) -> None:
+        return mcp.stop_browser(self)
+
     def mcp_status(self) -> Text:
         return mcp.mcp_status(self)

@@ -224,5 +224,93 @@ class ApprovalPromptTests(unittest.TestCase):
         self.assertEqual(title.preferred_height(80, 10).preferred, 3, "The whole question shows, not just its first line.")
 
 
+class BuiltinBrowserTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self) -> None:
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.folder = Path(temporary.name)
+        self.config = self.folder / "config" / "mcp.json"
+        self.project = self.folder / "project"
+        self.project.mkdir()
+        self.enterContext(patch.object(tui_mcp, "MCP_CONFIG_PATH", self.config))
+        self.enterContext(patch.object(tui_mcp, "MCP_LOG_DIR", self.folder / "logs"))
+        # The real entry runs npx; the fake server stands in, and both modules must agree on it.
+        browser: mcp.McpServerConfig = {"command": sys.executable, "args": [FAKE_SERVER, "--browser"], "env": {}}
+        self.enterContext(patch.object(mcp, "browser_server_config", lambda: browser))
+        self.enterContext(patch.object(tui_mcp, "browser_server_config", lambda: browser))
+        self.started: list[Coroutine[object, object, object]] = []
+        self.owner = VinApp()
+        self.owner.project_dir = self.project
+        self.owner.app = Mock()
+        self.owner.app.create_background_task = self.started.append
+        self.addCleanup(self.owner.stop_mcp_servers)
+        self.addCleanup(mcp.set_mcp_servers, {})
+
+    async def settle(self) -> None:
+        _ = await asyncio.gather(*self.started)
+        self.started.clear()
+
+    def write(self, servers: dict[str, object]) -> None:
+        self.config.parent.mkdir(parents=True, exist_ok=True)
+        _ = self.config.write_text(json.dumps({"mcpServers": servers}), encoding="utf-8")
+
+    async def test_browser_on_starts_the_builtin_server_at_launch(self) -> None:
+        self.owner.settings = {**self.owner.settings, "browser": True}
+        await self.owner.start_mcp_servers()
+        await self.settle()
+        browser = self.owner.mcp_servers["browser"]
+        self.assertTrue(mcp.is_builtin_browser(browser))
+        self.assertIn("mcp__browser__echo", mcp.mcp_tools())
+
+    async def test_browser_off_starts_nothing(self) -> None:
+        await self.owner.start_mcp_servers()
+        await self.settle()
+        self.assertEqual(self.owner.mcp_servers, {})
+
+    async def test_your_own_browser_entry_wins_and_is_never_stopped_by_the_switch(self) -> None:
+        self.write({"browser": {"command": sys.executable, "args": [FAKE_SERVER]}})
+        self.owner.settings = {**self.owner.settings, "browser": True}
+        await self.owner.start_mcp_servers()
+        await self.settle()
+        mine = self.owner.mcp_servers["browser"]
+        self.assertFalse(mcp.is_builtin_browser(mine))
+        self.owner.stop_browser()
+        self.assertIs(self.owner.mcp_servers["browser"], mine)
+        self.assertIsNone(mine.process.poll() if mine.process else 0)
+
+    async def test_switching_on_and_off_starts_and_stops_it_right_away(self) -> None:
+        await self.owner.start_mcp_servers()
+        self.owner.start_browser()
+        self.owner.start_browser()
+        self.assertEqual(len(self.started), 1, "Turning it on twice starts one server.")
+        await self.settle()
+        browser = self.owner.mcp_servers["browser"]
+        self.assertIn("mcp__browser__echo", mcp.mcp_tools())
+
+        self.owner.stop_browser()
+        self.assertNotIn("browser", self.owner.mcp_servers)
+        self.assertEqual(mcp.mcp_tools(), {})
+        assert browser.process is not None
+        self.assertIsNotNone(browser.process.poll())
+        self.owner.stop_browser()  # already off: nothing happens
+
+    async def test_the_tool_list_reads_a_copy_so_toggling_mid_turn_is_safe(self) -> None:
+        await self.owner.start_mcp_servers()
+        self.owner.start_browser()
+        await self.settle()
+        self.assertIsNot(mcp._servers, self.owner.mcp_servers)  # pyright: ignore[reportPrivateUsage]
+
+
+class BrowserConfigTests(unittest.TestCase):
+    def test_the_builtin_entry_pins_playwright_and_keeps_its_files_in_vins_folder(self) -> None:
+        config = mcp.browser_server_config()
+        self.assertEqual(config["command"], "npx")
+        self.assertEqual(config["args"], ["-y", "@playwright/mcp@0.0.86", "--browser", "chromium",
+                                          "--user-data-dir", str(mcp.BROWSER_PROFILE)])
+        self.assertEqual(config["env"], {"PLAYWRIGHT_BROWSERS_PATH": str(mcp.BROWSER_DIR)})
+        share = Path.home() / ".local" / "share" / "vin"
+        self.assertEqual((mcp.BROWSER_DIR.parent, mcp.BROWSER_PROFILE.parent), (share, share))
+
+
 if __name__ == "__main__":
     _ = unittest.main()
