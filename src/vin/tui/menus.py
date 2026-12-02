@@ -151,7 +151,8 @@ async def ask_secret(owner: "VinApp", message: str) -> str:
         owner.app.invalidate()
 
 
-async def choose_inline(owner: "VinApp",
+async def choose_inline(
+    owner: "VinApp",
     message: str,
     options: Sequence[tuple[str, str]],
     default: str | None = None,
