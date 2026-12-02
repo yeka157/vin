@@ -4,9 +4,7 @@ from pathlib import Path
 import platform
 import subprocess
 
-COMPACTION_PROMPT = (
-    "Summarize the conversation so far so the work can continue from the summary alone. Include the current goal, the user's constraints and preferences, decisions made, relevant files, checks run and their results, and the remaining work. Write only the summary. Do not continue the task or call tools."
-)
+COMPACTION_PROMPT = "Summarize the conversation so far so the work can continue from the summary alone. Include the current goal, the user's constraints and preferences, decisions made, relevant files, checks run and their results, and the remaining work. Write only the summary. Do not continue the task or call tools."
 
 
 SYSTEM_PROMPT = (

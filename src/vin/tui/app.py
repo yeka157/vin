@@ -639,7 +639,11 @@ class VinApp:
         )
         for problem in move_to_vin_home():
             self.transcript.append(
-                {"role": "notice", "content": Text(problem, style="red"), "persist": False}
+                {
+                    "role": "notice",
+                    "content": Text(problem, style="red"),
+                    "persist": False,
+                }
             )
         for notice in large_instruction_files(LAUNCH_DIR, VIN_HOME):
             self.transcript.append(
