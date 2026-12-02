@@ -47,17 +47,22 @@ JWKS_CLIENT = PyJWKClient(
     timeout=10,
 )
 
-
 log = logging.getLogger(__name__)
 
 
 class TokenExchangeError(RuntimeError):
     """Safe token-endpoint diagnostics without provider bodies or credentials."""
 
-    LOGIN_CODES = frozenset({
-        "invalid_grant", "invalid_refresh_token", "token_expired",
-        "refresh_token_expired", "refresh_token_invalidated", "refresh_token_reused",
-    })
+    LOGIN_CODES = frozenset(
+        {
+            "invalid_grant",
+            "invalid_refresh_token",
+            "token_expired",
+            "refresh_token_expired",
+            "refresh_token_invalidated",
+            "refresh_token_reused",
+        }
+    )
 
     def __init__(self, status_code: int, code: str | None = None) -> None:
         self.status_code = status_code
@@ -168,16 +173,19 @@ def request_tokens(form: Mapping[str, str]) -> ExternalRecord:
             if is_record(payload):
                 detail = payload.get("error")
                 candidate = detail.get("code") if is_record(detail) else detail
-                if isinstance(candidate, str) and candidate in TokenExchangeError.LOGIN_CODES:
+                if (
+                    isinstance(candidate, str)
+                    and candidate in TokenExchangeError.LOGIN_CODES
+                ):
                     code = candidate
-        except (OSError, ValueError):
+        except OSError, ValueError:
             pass
         finally:
             error.close()
         raise TokenExchangeError(status, code) from None
     except OSError:
         raise RuntimeError("Token exchange request failed") from None
-    except (json.JSONDecodeError, UnicodeDecodeError):
+    except json.JSONDecodeError, UnicodeDecodeError:
         raise RuntimeError("Token endpoint returned invalid JSON") from None
 
     if not is_record(tokens):
@@ -236,16 +244,17 @@ def revoke_refresh_token(credentials: ExternalRecord) -> bool:
 
     for attempt in range(2):
         try:
-            with cast(HTTPResponse, urlopen(
-                OPENAI_ISSUER + "/.well-known/openid-configuration",
-                timeout=10,
-            )) as response:
+            with cast(
+                HTTPResponse,
+                urlopen(
+                    OPENAI_ISSUER + "/.well-known/openid-configuration",
+                    timeout=10,
+                ),
+            ) as response:
                 metadata = cast(object, json.load(response))
 
             endpoint = (
-                metadata.get("revocation_endpoint")
-                if is_record(metadata)
-                else None
+                metadata.get("revocation_endpoint") if is_record(metadata) else None
             )
 
             if not isinstance(endpoint, str) or not endpoint.startswith(
@@ -274,7 +283,7 @@ def revoke_refresh_token(credentials: ExternalRecord) -> bool:
                 return False
         except OSError:
             pass
-        except (ValueError, UnicodeDecodeError):
+        except ValueError, UnicodeDecodeError:
             return False
 
         if attempt == 0:
@@ -282,22 +291,27 @@ def revoke_refresh_token(credentials: ExternalRecord) -> bool:
     return False
 
 
-def validate_id_token(id_token: object, client_id: str, expected_nonce: str) -> Identity:
+def validate_id_token(
+    id_token: object, client_id: str, expected_nonce: str
+) -> Identity:
     if not isinstance(id_token, str) or not id_token:
         raise RuntimeError("Token response did not contain an ID token")
 
     try:
         signing_key = JWKS_CLIENT.get_signing_key_from_jwt(id_token)
-        claims = cast(object, jwt.decode(
-            id_token,
-            cast(AllowedPublicKeys | str | bytes, signing_key.key),
-            algorithms=["RS256"],
-            issuer=OPENAI_ISSUER,
-            audience=client_id,
-            options={"require": ["iss", "aud", "exp", "iat", "sub", "nonce"]},
-            leeway=5,
-        ))
-    except (jwt.PyJWTError, ValueError, OSError):
+        claims = cast(
+            object,
+            jwt.decode(
+                id_token,
+                cast(AllowedPublicKeys | str | bytes, signing_key.key),
+                algorithms=["RS256"],
+                issuer=OPENAI_ISSUER,
+                audience=client_id,
+                options={"require": ["iss", "aud", "exp", "iat", "sub", "nonce"]},
+                leeway=5,
+            ),
+        )
+    except jwt.PyJWTError, ValueError, OSError:
         raise RuntimeError("ID token could not be verified") from None
     assert is_record(claims)
     nonce = claims["nonce"]
@@ -353,7 +367,6 @@ def refresh_credentials(credentials: Credentials) -> Credentials:
         set(scope_value.split()),
         received_at,
     )
-
     old = f"{credentials.get('saved_at')}+{credentials.get('expires_in')}s"
     new = f"{updated.get('saved_at')}+{updated.get('expires_in')}s"
 
@@ -455,9 +468,7 @@ def login_with_chatgpt(
                 raise server.callback_error
             callback = server.callback_result
             assert callback is not None
-            tokens = exchange_authorization_code(
-                callback, attempt, redirect_uri
-            )
+            tokens = exchange_authorization_code(callback, attempt, redirect_uri)
             if cancel_event is not None and cancel_event.is_set():
                 notify("Sign-in cancelled")
                 return None
