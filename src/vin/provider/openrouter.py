@@ -229,13 +229,27 @@ def stream_openrouter_response(
         messages,
         events,
         cancel_event,
-        connect=openai_client("https://openrouter.ai/api/v1", {"X-OpenRouter-Title": "Vin"}),
+        connect=openai_client(
+            "https://openrouter.ai/api/v1", {"X-OpenRouter-Title": "Vin"}
+        ),
         complete=_request_completion,
         statuses={
-            401: ("error", "OpenRouter key was rejected. Use /login to enter a new one."),
-            402: ("error", "OpenRouter credits are used up. Add credits and try again."),
-            403: ("error", "OpenRouter blocked this request (HTTP 403). Check your key's limits or try another model."),
-            429: ("rate_limit", "OpenRouter rate limit reached (HTTP 429). Please wait and try again."),
+            401: (
+                "error",
+                "OpenRouter key was rejected. Use /login to enter a new one.",
+            ),
+            402: (
+                "error",
+                "OpenRouter credits are used up. Add credits and try again.",
+            ),
+            403: (
+                "error",
+                "OpenRouter blocked this request (HTTP 403). Check your key's limits or try another model.",
+            ),
+            429: (
+                "rate_limit",
+                "OpenRouter rate limit reached (HTTP 429). Please wait and try again.",
+            ),
         },
         compact_threshold=compact_threshold,
         compact_only=compact_only,

@@ -34,7 +34,9 @@ def openai_client(
         import openai
 
         if headers is None:
-            return openai.OpenAI(api_key=key, base_url=base_url, timeout=60, max_retries=2)
+            return openai.OpenAI(
+                api_key=key, base_url=base_url, timeout=60, max_retries=2
+            )
         return openai.OpenAI(
             api_key=key,
             base_url=base_url,

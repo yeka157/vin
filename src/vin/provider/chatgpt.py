@@ -289,8 +289,14 @@ def stream_chatgpt_response(
         connect=openai_client("https://api.openai.com/v1"),
         complete=_complete,
         statuses={
-            401: ("error", "ChatGPT request failed (HTTP 401). Sign in again with /login."),
-            403: ("error", "ChatGPT request failed (HTTP 403). Sign in again with /login."),
+            401: (
+                "error",
+                "ChatGPT request failed (HTTP 401). Sign in again with /login.",
+            ),
+            403: (
+                "error",
+                "ChatGPT request failed (HTTP 403). Sign in again with /login.",
+            ),
         },
         problem=(
             None
