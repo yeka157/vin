@@ -87,8 +87,14 @@ async def change_subagent_settings(owner: "VinApp") -> None:
     while True:
         settings = owner.settings
         rows = [
-            ("enabled", setting_row("Subagents", "on" if settings["subagents"] else "off")),
-            ("budget", setting_row("Request limit", f"{settings['subagent_budget']} ›")),
+            (
+                "enabled",
+                setting_row("Subagents", "on" if settings["subagents"] else "off"),
+            ),
+            (
+                "budget",
+                setting_row("Request limit", f"{settings['subagent_budget']} ›"),
+            ),
         ]
         choice = await choose_or_back(owner, "Subagents", rows, focus)
         if choice is None:
@@ -110,7 +116,9 @@ async def change_subagent_settings(owner: "VinApp") -> None:
 async def change_web_search_settings(owner: "VinApp") -> None:
     focus = "enabled"
     while True:
-        rows = [("enabled", setting_row("Web search", "on" if owner.search_on() else "off"))]
+        rows = [
+            ("enabled", setting_row("Web search", "on" if owner.search_on() else "off"))
+        ]
         if owner.search_key is not None:
             rows.append(("key", setting_row("Key", f"{mask_key(owner.search_key)} ›")))
         choice = await choose_or_back(owner, "Web search", rows, focus)
@@ -130,8 +138,14 @@ async def change_settings(owner: "VinApp") -> None:
         rows = [
             ("subagents", setting_row("Subagents", "›")),
             ("search", setting_row("Web search", "›")),
-            ("fetch", setting_row("Web fetch", "on" if owner.settings["fetch"] else "off")),
-            ("browser", setting_row("Browser", "on" if owner.settings["browser"] else "off")),
+            (
+                "fetch",
+                setting_row("Web fetch", "on" if owner.settings["fetch"] else "off"),
+            ),
+            (
+                "browser",
+                setting_row("Browser", "on" if owner.settings["browser"] else "off"),
+            ),
         ]
         choice = await choose_or_back(owner, "Settings", rows, focus)
         if choice is None:
