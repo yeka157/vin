@@ -105,6 +105,14 @@ def sse(events: Sequence[WireEvent]) -> bytes:
     return ''.join('event: ' + item['type'] + '\ndata: ' + json.dumps(item) + '\n\n'
                    for item in events).encode()
 
+def prompt_context() -> str:
+    """The environment block every main and subagent prompt ends with."""
+    from vin.paths import VIN_HOME
+    from vin.tools import LAUNCH_DIR
+
+    return prompts.environment_context(LAUNCH_DIR, VIN_HOME)
+
+
 
 class AgentLoopHTTPTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -190,8 +198,8 @@ class AgentLoopHTTPTests(unittest.TestCase):
         ])
 
         parent, child, resumed = self.requests
-        self.assertEqual(parent['instructions'], prompts.SYSTEM_PROMPT + prompts.TASK_PROMPT)
-        self.assertEqual(child['instructions'], prompts.SYSTEM_PROMPT + prompts.SUBAGENT_PROMPT)
+        self.assertEqual(parent['instructions'], prompts.SYSTEM_PROMPT + prompts.TASK_PROMPT + prompt_context())
+        self.assertEqual(child['instructions'], prompts.SYSTEM_PROMPT + prompts.SUBAGENT_PROMPT + prompt_context())
         self.assertIn('task', {item['name'] for item in parent['tools']})
         self.assertEqual({item['name'] for item in child['tools']}, {'read', 'write', 'edit', 'bash'})
         self.assertEqual(child['input'], [{'role': 'user', 'content': 'Find where sessions are saved.'}])

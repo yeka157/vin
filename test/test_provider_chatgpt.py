@@ -38,6 +38,14 @@ from vin.types.data import JSONValue
 from vin.types.history import History
 from provider_typing_helpers import ClientDouble, RequestSnapshot, REQUEST_ADAPTER, credentials as fixture_credentials
 
+def prompt_context() -> str:
+    """The environment block every main and subagent prompt ends with."""
+    from vin.paths import VIN_HOME
+    from vin.tools import LAUNCH_DIR
+
+    return prompts.environment_context(LAUNCH_DIR, VIN_HOME)
+
+
 
 class DeltaFields(TypedDict):
     content_index: int
@@ -267,7 +275,7 @@ class StreamingResponseTests(unittest.TestCase):
         self.client.responses.create.assert_called_once()
         self.assertEqual(submitted, {
             "model": "selected-model", "input": original,
-            "instructions": prompts.SYSTEM_PROMPT + prompts.TASK_PROMPT,
+            "instructions": prompts.SYSTEM_PROMPT + prompts.TASK_PROMPT + prompt_context(),
             "tools": response_tools(task=True), "reasoning": {"effort": "medium"},
             "include": ["reasoning.encrypted_content"],
             "store": False, "stream": True,
@@ -284,7 +292,7 @@ class StreamingResponseTests(unittest.TestCase):
 
         from vin.tools import response_tools
         request, = submitted
-        self.assertEqual(request["instructions"], prompts.SYSTEM_PROMPT)
+        self.assertEqual(request["instructions"], prompts.SYSTEM_PROMPT + prompt_context())
         self.assertEqual(request["tools"], response_tools())
         self.assertNotIn("task", [tool["name"] for tool in request["tools"]])
 

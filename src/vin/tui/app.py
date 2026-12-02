@@ -30,10 +30,11 @@ from vin.auth.openrouter import (
 )
 from vin.auth.search import load_search_key
 from vin.mcp import McpServer
-from vin.paths import move_to_vin_home
+from vin.paths import VIN_HOME, move_to_vin_home
 from vin.provider.model_cache import load_cached_chatgpt_models
 from vin.provider.openrouter import load_openrouter_whitelist
 from vin.provider.preferences import load_model_preference
+from vin.provider.prompts import large_instruction_files
 from vin.sessions.records import new_session
 from vin.settings import DEFAULT_SETTINGS, load_settings
 from vin.tools import LAUNCH_DIR
@@ -639,6 +640,14 @@ class VinApp:
         for problem in move_to_vin_home():
             self.transcript.append(
                 {"role": "notice", "content": Text(problem, style="red"), "persist": False}
+            )
+        for notice in large_instruction_files(LAUNCH_DIR, VIN_HOME):
+            self.transcript.append(
+                {
+                    "role": "notice",
+                    "content": Text(notice, style="yellow"),
+                    "persist": False,
+                }
             )
         build_workspace(self)
         self.loading_model = True

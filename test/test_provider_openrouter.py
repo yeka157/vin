@@ -88,6 +88,14 @@ def records(value: JSONValue) -> list[dict[str, JSONValue]]:
     assert isinstance(value, list)
     return [record(item) for item in value]
 
+def prompt_context() -> str:
+    """The environment block every main and subagent prompt ends with."""
+    from vin.paths import VIN_HOME
+    from vin.tools import LAUNCH_DIR
+
+    return prompts.environment_context(LAUNCH_DIR, VIN_HOME)
+
+
 
 class OpenRouterStreamTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -175,7 +183,7 @@ class OpenRouterStreamTests(unittest.TestCase):
         body, = self.bodies
         self.assertEqual(body["model"], "test/model")
         self.assertEqual(body["messages"], [
-            {"role": "system", "content": prompts.SYSTEM_PROMPT + prompts.TASK_PROMPT},
+            {"role": "system", "content": prompts.SYSTEM_PROMPT + prompts.TASK_PROMPT + prompt_context()},
             {"role": "user", "content": "Inspect the workspace."}])
         self.assertIs(body["stream"], True)
         self.assertEqual(body["stream_options"], {"include_usage": True})
@@ -191,7 +199,7 @@ class OpenRouterStreamTests(unittest.TestCase):
     def test_subagents_off_drops_the_task_tool_and_its_prompt(self) -> None:
         self.run_stream([[chunk("Done", finish="stop")]], subagents=False)
         body, = self.bodies
-        self.assertEqual(records(body["messages"])[0], {"role": "system", "content": prompts.SYSTEM_PROMPT})
+        self.assertEqual(records(body["messages"])[0], {"role": "system", "content": prompts.SYSTEM_PROMPT + prompt_context()})
         self.assertEqual({str(record(tool["function"])["name"]) for tool in records(body["tools"])},
                          {"read", "write", "edit", "bash"})
 
