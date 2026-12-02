@@ -68,12 +68,16 @@ def create_choice_menu(
         number_style="",
     )
 
+    lines = message.count("\n") + 1
+
     container = HSplit(
         [
-            Window(FormattedTextControl(f" {message}"), height=1),
+            Window(
+                FormattedTextControl(" " + message.replace("\n", "\n ")), height=lines
+            ),
             choices,
         ],
-        height=Dimension(max=6),
+        height=Dimension(max=lines + 5),
     )
 
     return choices, container

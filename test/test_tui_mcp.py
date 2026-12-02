@@ -16,6 +16,7 @@ from rich.text import Text
 from vin import mcp
 from vin.tui import mcp as tui_mcp
 from vin.tui.constants import is_command
+from vin.tui.menus import create_choice_menu
 from vin.tui.app import VinApp
 
 FAKE_SERVER = str(Path(__file__).with_name("fake_mcp_server.py"))
@@ -205,6 +206,22 @@ class McpStatusTests(unittest.IsolatedAsyncioTestCase):
     def test_mcp_is_a_command_in_help_and_completion(self) -> None:
         self.assertTrue(is_command("/mcp"))
         self.assertIn("`/mcp` - Show MCP servers and their tools", str(cast(Markdown, self.owner.handle_command("/help")).markup))
+
+
+class ApprovalPromptTests(unittest.TestCase):
+    def test_every_line_of_a_question_is_shown_with_its_options(self) -> None:
+        from prompt_toolkit.layout import HSplit, Window
+        from prompt_toolkit.layout.controls import FormattedTextControl
+
+        message = "/p/.mcp.json wants to start MCP servers:\n  echo: python fake.py\n  web: npx server"
+        _, container = create_choice_menu(message, [("yes", "Start them"), ("no", "Don't start them")])
+        assert isinstance(container, HSplit)
+        title = container.children[0]
+        assert isinstance(title, Window) and isinstance(title.content, FormattedTextControl)
+        content = title.content.create_content(80, 10)
+        lines = ["".join(part[1] for part in content.get_line(row)) for row in range(content.line_count)]
+        self.assertEqual(lines, [" /p/.mcp.json wants to start MCP servers:", "   echo: python fake.py", "   web: npx server"])
+        self.assertEqual(title.preferred_height(80, 10).preferred, 3, "The whole question shows, not just its first line.")
 
 
 if __name__ == "__main__":

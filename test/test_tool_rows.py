@@ -182,6 +182,8 @@ class ActivityLineTests(unittest.TestCase):
         self.assertEqual(app.activity(), "Running bash…")
         app.tool_status = ("bash", "finished")
         self.assertEqual(app.activity(), "Thinking…")
+        app.tool_status = ("mcp__playwright__browser_wait_for", "running")
+        self.assertEqual(app.activity(), "Running playwright browser_wait_for…")
 
 
 class SavedRowTests(unittest.TestCase):

@@ -197,7 +197,7 @@ class VinApp:
     def activity(self) -> str:
         """What the turn is doing now: the running tool, or thinking."""
         if self.tool_status is not None and self.tool_status[1] == "running":
-            return f"Running {self.tool_status[0]}…"
+            return f"Running {self.tool_status[0].removeprefix('mcp__').replace('__', ' ', 1)}…"
         return "Thinking…"
 
     async def prepare_request_credentials(self) -> AccountRecord | None:
