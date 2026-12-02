@@ -2,11 +2,14 @@
 
 import contextlib
 import io
+import json
 import logging
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
+from vin import debug_log
 from vin.debug_log import DEBUG_LOG_PATH, setup_debug_log
 from vin.paths import LOG_DIR
 
@@ -66,6 +69,52 @@ class DebugLogSetupTests(unittest.TestCase):
         logging.getLogger("vin").handlers[0].flush()
         self.assertEqual(self.path.read_text(encoding="utf-8").count("items=3"), 1)
         self.assertEqual(len(logging.getLogger("vin").handlers), 1)
+
+
+
+class StreamTimerTests(unittest.TestCase):
+    def setUp(self) -> None:
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.path = Path(temporary.name) / "logs" / "debug.log"
+        self.addCleanup(setup_debug_log, {})
+        self.clock = [100.0]
+        self.enterContext(patch.object(debug_log, "monotonic", lambda: self.clock[0]))
+
+    def lines(self) -> list[str]:
+        for handler in logging.getLogger("vin").handlers:
+            handler.flush()
+        return [line.split(" ", 2)[2] for line in self.path.read_text(encoding="utf-8").splitlines()]
+
+    def test_a_stream_logs_its_size_first_event_gaps_and_counts(self) -> None:
+        setup_debug_log({"VIN_DEBUG": "1"}, self.path)
+        history = [{"role": "user", "content": "SECRET123 do the thing"}, {"type": "message"}]
+        timer = debug_log.StreamTimer("openrouter", "test/model", history, subagent=True)
+        for step, kind in ((0.8, "other"), (0.1, "content"), (3.2, "content"), (0.5, "tool_call")):
+            self.clock[0] += step
+            timer.event(kind)
+        self.clock[0] += 0.4
+        timer.done()
+        chars = len(json.dumps(history))
+        self.assertEqual(self.lines(), [
+            f"vin.provider request openrouter test/model (subagent) items=2 chars={chars}",
+            "vin.provider first event after 0.80s",
+            "vin.provider stream gap 3.2s before content (after content)",
+            "vin.provider stream done 5.0s events: content=2 other=1 tool_call=1",
+        ])
+        self.assertNotIn("SECRET123", self.path.read_text(encoding="utf-8"))
+
+    def test_with_the_log_off_the_history_is_never_measured(self) -> None:
+        setup_debug_log({}, self.path)
+
+        class Unprintable:
+            def __str__(self) -> str:
+                raise AssertionError("The history was serialized with the log off.")
+
+        timer = debug_log.StreamTimer("chatgpt", "m", [Unprintable()], subagent=False)
+        timer.event("response.output_text.delta")
+        timer.done()
+        self.assertFalse(self.path.exists())
 
 
 if __name__ == "__main__":

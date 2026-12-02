@@ -6,6 +6,7 @@ from queue import SimpleQueue
 from typing import TYPE_CHECKING, cast
 
 from vin.agent import AgentError
+from vin.debug_log import StreamTimer
 from vin.provider.shared import openai_client, stream_reply
 from vin.provider.prompts import instructions
 from vin.types.chatgpt import WireClient
@@ -118,6 +119,8 @@ def _request_response(
     completed_output: dict[int, "ResponseOutputItem"] = {}
     added_output: set[int] = set()
 
+    timer = StreamTimer("chatgpt", model, inputs, subagent)
+
     with client.responses.create(
         model=model,
         input=inputs,
@@ -142,6 +145,7 @@ def _request_response(
             return None
 
         for event in stream:
+            timer.event(event.type)
             if cancel_event.is_set():
                 return None
 
@@ -210,6 +214,7 @@ def _request_response(
                             "total_tokens": response.usage.total_tokens,
                         },
                     )
+                timer.done()
                 return response, bool(text.strip())
 
             elif event.type in ("response.failed", "response.incomplete", "error"):

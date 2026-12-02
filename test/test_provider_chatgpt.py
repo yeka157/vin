@@ -1,5 +1,8 @@
 import io
 import json
+import logging
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from copy import deepcopy
@@ -27,6 +30,7 @@ from openai.types.responses import (
 )
 
 from vin import agent
+from vin.debug_log import setup_debug_log
 from vin.provider import chatgpt, prompts
 from vin.provider.events import ReplyEvents
 from vin.types.events import ReplyEvent
@@ -554,3 +558,21 @@ class StreamingResponseTests(unittest.TestCase):
                 self.assertNotIn("fake-access-token", diagnostic)
                 self.assertNotIn("\n", diagnostic)
                 self.assertNotIn("\x1b", diagnostic)
+
+
+class ChatGPTDebugLogTests(StreamingResponseTests):
+    def test_a_turn_logs_its_request_stream_and_completion_without_content(self) -> None:
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        log = Path(temporary.name) / "debug.log"
+        setup_debug_log({"VIN_DEBUG": "1"}, log)
+        self.addCleanup(setup_debug_log, {})
+        self.messages = [{"role": "user", "content": "SECRET123 question"}]
+        _ = self.invoke([self.delta("SECRET123 answer"), self.lifecycle(text="SECRET123 answer")])
+        for handler in logging.getLogger("vin").handlers:
+            handler.flush()
+        text = log.read_text(encoding="utf-8")
+        self.assertRegex(text, r"vin\.provider request chatgpt selected-model items=1 chars=\d+\n")
+        self.assertIn("vin.provider first event after", text)
+        self.assertRegex(text, r"stream done \d+\.\ds events: response\.completed=1 response\.output_text\.delta=1\n")
+        self.assertNotIn("SECRET123", text)

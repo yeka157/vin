@@ -4,12 +4,13 @@ A provider supplies only what differs: how to connect, how to send one request i
 wire format, and any status codes that need their own wording.
 """
 
+import logging
 import re
 from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager
 from queue import SimpleQueue
 from threading import Event
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from vin.agent import CONTEXT_FULL, context_too_long, run_reply
 from vin.provider.events import make_senders
@@ -19,6 +20,10 @@ from vin.types.history import History
 
 if TYPE_CHECKING:
     from openai import OpenAI
+
+
+log = logging.getLogger(__name__)
+
 
 def openai_client(
     base_url: str, headers: Mapping[str, str] | None = None
@@ -44,6 +49,13 @@ def openai_client(
 def error_message(
     error: Exception, name: str, secret: str, statuses: Mapping[int, Outcome]
 ) -> Outcome:
+    status = cast(object, getattr(error, "status_code", None))
+    log.debug(
+        "request failed %s %s status=%s",
+        name,
+        type(error).__name__,
+        status if isinstance(status, int) else "-",
+    )
     import openai
 
     if isinstance(error, openai.APITimeoutError):

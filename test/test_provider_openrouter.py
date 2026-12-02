@@ -11,6 +11,9 @@ import io
 import json
 from threading import Event
 from typing import TYPE_CHECKING, cast
+import logging
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
@@ -23,6 +26,7 @@ from vin import agent
 from vin.provider import prompts
 from vin.provider.events import ReplyEvents
 from vin.types.events import ReplyEvent
+from vin.debug_log import setup_debug_log
 from vin.provider.openrouter import stream_openrouter_response, to_chat_messages
 from vin.types.data import JSONValue, json_value
 from vin.types.history import History
@@ -411,6 +415,42 @@ class ToChatMessagesTests(unittest.TestCase):
         self.assertEqual(messages[1], {"role": "assistant", "content": "One"})
         self.assertEqual(messages[3], {"role": "assistant", "content": None, "tool_calls": [
             {"id": "c1", "type": "function", "function": {"name": "read", "arguments": "{}"}}]})
+
+
+
+class OpenRouterDebugLogTests(OpenRouterStreamTests):
+    def setUp(self) -> None:
+        super().setUp()
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.log = Path(temporary.name) / "debug.log"
+        setup_debug_log({"VIN_DEBUG": "1"}, self.log)
+        self.addCleanup(setup_debug_log, {})
+
+    def logged(self) -> str:
+        for name in ("vin", "openai"):
+            for handler in logging.getLogger(name).handlers:
+                handler.flush()
+        return self.log.read_text(encoding="utf-8")
+
+    def test_a_turn_logs_its_request_stream_and_completion_without_content_or_key(self) -> None:
+        self.input = [{"role": "user", "content": "SECRET123 inspect the workspace."}]
+        _ = self.run_stream([[chunk("SECRET123 reply"), chunk(finish="stop"), usage()]])
+        text = self.logged()
+        self.assertRegex(text, r"vin\.provider request openrouter test/model items=1 chars=\d+\n")
+        self.assertRegex(text, r"vin\.provider first event after \d+\.\d\ds\n")
+        self.assertRegex(text, r"vin\.provider stream done \d+\.\ds events: content=1 other=1 usage=1\n")
+        self.assertNotIn("SECRET123", text)
+        self.assertNotIn(KEY, text)
+
+    def test_retries_and_failures_are_logged_without_the_error_body(self) -> None:
+        failure: Fixture = (502, {"error": {"code": 502, "message": f"SECRET123 bad {KEY}"}})
+        _ = self.run_stream([failure] * 3)
+        text = self.logged()
+        self.assertEqual(text.count("openai._base_client Retrying request in "), 2)
+        self.assertIn("vin.provider.shared request failed OpenRouter InternalServerError status=502", text)
+        self.assertNotIn("SECRET123", text)
+        self.assertNotIn(KEY, text)
 
 
 if __name__ == "__main__":

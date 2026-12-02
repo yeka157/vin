@@ -3,6 +3,7 @@ from queue import SimpleQueue
 from threading import Event
 
 from urllib.error import HTTPError, URLError
+from vin.debug_log import StreamTimer
 from vin.paths import VIN_HOME
 from vin.agent import AgentError
 from vin.auth.credentials import save_private_json
@@ -117,6 +118,7 @@ def _request_completion(
     text: list[str] = []
     calls: dict[int, dict[str, str]] = {}
     finished = False
+    timer = StreamTimer("openrouter", model, history, subagent)
     with client.chat.completions.create(
         model=model,
         messages=to_chat_messages(
@@ -129,6 +131,17 @@ def _request_completion(
         extra_body={"reasoning": {"effort": "medium"}},
     ) as stream:
         for chunk in stream:
+            deltas = [choice.delta for choice in chunk.choices]
+            kind = (
+                "tool_call"
+                if any(delta.tool_calls for delta in deltas)
+                else (
+                    "content"
+                    if any(delta.content for delta in deltas)
+                    else "usage" if chunk.usage else "other"
+                )
+            )
+            timer.event(kind)
             if cancel_event.is_set():
                 return None
             if chunk.usage:
@@ -160,6 +173,8 @@ def _request_completion(
                     raise AgentError("OpenRouter returned an incomplete response.")
                 if choice.finish_reason is not None:
                     finished = True
+    if finished:
+        timer.done()
     if not finished:
         raise AgentError("OpenRouter stream ended before completion.")
 
