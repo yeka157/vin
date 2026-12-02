@@ -28,7 +28,10 @@ def valid_settings(value: object) -> bool:
         return False
     budget = value["subagent_budget"]
     return (
-        all(type(value[name]) is bool for name in ("subagents", "search", "fetch", "browser"))
+        all(
+            type(value[name]) is bool
+            for name in ("subagents", "search", "fetch", "browser")
+        )
         and type(budget) is int
         and 1 <= budget <= 32
     )
@@ -40,7 +43,7 @@ def load_settings() -> Settings:
         saved = cast(object, json.loads(SETTINGS_PATH.read_text(encoding="utf-8")))
     except FileNotFoundError:
         saved = dict[str, object]()
-    except (OSError, ValueError):
+    except OSError, ValueError:
         raise RuntimeError("Could not read saved settings.") from None
 
     if not is_record(saved):
@@ -62,5 +65,5 @@ def save_settings(settings: Settings) -> Path:
 
     try:
         return save_private_json(SETTINGS_PATH, dict(settings))
-    except (OSError, RuntimeError):
+    except OSError, RuntimeError:
         raise RuntimeError("Could not save settings.") from None
