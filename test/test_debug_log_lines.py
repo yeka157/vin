@@ -100,6 +100,25 @@ class DebugLogLineTests(unittest.TestCase):
         self.assertEqual(self.lines()[0], f"vin.auth.chatgpt token refresh old={saved_at}+3600s new={new} saved=yes")
         self.assertRegex(self.lines()[1], rf"^vin\.auth\.chatgpt token refresh old={re.escape(saved_at)}\+3600s new=\S+\+7200s saved=no$")
 
+    def test_a_failed_token_refresh_says_why_and_whether_a_new_login_is_needed(self) -> None:
+        credentials: Credentials = {
+            "issuer": "https://auth.openai.com", "subject": "user", "client_id": "oaiapp_test",
+            "ext_agent_host_id": "host", "access_token": f"old-{SECRET}", "refresh_token": f"refresh-{SECRET}",
+            "expires_in": 3600, "saved_at": (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat(),
+        }
+        for error, line in (
+            (chatgpt.TokenExchangeError(401, "refresh_token_expired"),
+             "vin.auth.chatgpt token refresh failed status=401 code=refresh_token_expired login_needed=yes"),
+            (chatgpt.TokenExchangeError(503),
+             "vin.auth.chatgpt token refresh failed status=503 code=None login_needed=no"),
+        ):
+            with self.subTest(status=error.status_code), \
+                    patch.object(chatgpt, "exchange_refresh_token", side_effect=error), \
+                    self.assertRaises(chatgpt.TokenExchangeError):
+                _ = chatgpt.refresh_credentials(dict(credentials))  # pyright: ignore[reportArgumentType]
+            self.assertEqual(self.lines()[-1], line)
+        self.assertNotIn(SECRET, self.path.read_text(encoding="utf-8"))
+
     def test_no_secret_ever_reaches_the_log(self) -> None:
         self.run_tools()
         self.run_mcp()

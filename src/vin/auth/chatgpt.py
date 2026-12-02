@@ -338,7 +338,16 @@ def refresh_credentials(credentials: Credentials) -> Credentials:
     if not is_access_token_expired(credentials):
         return credentials
 
-    tokens = exchange_refresh_token(credentials)
+    try:
+        tokens = exchange_refresh_token(credentials)
+    except TokenExchangeError as error:
+        log.debug(
+            "token refresh failed status=%s code=%s login_needed=%s",
+            error.status_code,
+            error.code,
+            "yes" if error.requires_login else "no",
+        )
+        raise
     received_at = datetime.now(timezone.utc)
 
     refresh_token = tokens.get("refresh_token")
