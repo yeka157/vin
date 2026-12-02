@@ -306,10 +306,12 @@ class BrowserConfigTests(unittest.TestCase):
         config = mcp.browser_server_config()
         self.assertEqual(config["command"], "npx")
         self.assertEqual(config["args"], ["-y", "@playwright/mcp@0.0.86", "--browser", "chromium",
-                                          "--user-data-dir", str(mcp.BROWSER_PROFILE)])
+                                          "--user-data-dir", str(mcp.BROWSER_PROFILE),
+                                          "--output-dir", str(mcp.BROWSER_OUTPUT)])
         self.assertEqual(config["env"], {"PLAYWRIGHT_BROWSERS_PATH": str(mcp.BROWSER_DIR)})
         share = Path.home() / ".local" / "share" / "vin"
-        self.assertEqual((mcp.BROWSER_DIR.parent, mcp.BROWSER_PROFILE.parent), (share, share))
+        self.assertEqual({mcp.BROWSER_DIR.parent, mcp.BROWSER_PROFILE.parent, mcp.BROWSER_OUTPUT.parent}, {share},
+                         "Nothing goes into the project: page snapshots too live in Vin's folder.")
 
 
 if __name__ == "__main__":

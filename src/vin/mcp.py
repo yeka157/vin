@@ -29,6 +29,7 @@ MAX_TOOL_NAME = 64
 BROWSER_VERSION = "0.0.86"
 BROWSER_DIR = Path.home() / ".local" / "share" / "vin" / "browsers"
 BROWSER_PROFILE = Path.home() / ".local" / "share" / "vin" / "browser-profile"
+BROWSER_OUTPUT = Path.home() / ".local" / "share" / "vin" / "browser-output"
 
 
 class McpError(Exception):
@@ -387,6 +388,8 @@ def browser_server_config() -> McpServerConfig:
             "chromium",
             "--user-data-dir",
             str(BROWSER_PROFILE),
+            "--output-dir",
+            str(BROWSER_OUTPUT),
         ],
         "env": {"PLAYWRIGHT_BROWSERS_PATH": str(BROWSER_DIR)},
     }
