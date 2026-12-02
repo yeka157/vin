@@ -24,6 +24,7 @@ def check_openrouter_key(key: str) -> OpenRouterAccount:
         with cast(HTTPResponse, urlopen(request, timeout=15)) as response:
             body = cast(object, json.load(response))
     except HTTPError as error:
+        error.close()
         if error.code in (401, 403):
             raise RuntimeError("OpenRouter key was rejected.") from None
         raise RuntimeError(

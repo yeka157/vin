@@ -282,6 +282,7 @@ def list_openrouter_models() -> list[ModelMetadata]:
         with cast(HTTPResponse, urlopen(CATALOG_URL, timeout=15)) as response:
             body = cast(object, json.load(response))
     except HTTPError as error:
+        error.close()
         raise RuntimeError(
             f"Could not load OpenRouter models (HTTP {error.code})."
         ) from None

@@ -165,6 +165,16 @@ class WebSearchTests(unittest.TestCase):
             with self.subTest(code=code):
                 self.assertEqual(self.failure(http_error(code)), message)
 
+    def test_every_http_error_is_closed_after_its_reason_is_read(self) -> None:
+        for code in (400, 401, 429, 500):
+            with self.subTest(code=code):
+                error = http_error(code, {"detail": {"error": "Invalid topic"}})
+                message = self.failure(error)
+                self.assertTrue(error.fp.closed, "The failed response is closed.")
+                if code == 400:
+                    self.assertEqual(message, "Web search request was rejected: Invalid topic.",
+                                     "The reason is read before the response is closed.")
+
     def test_rejected_request_shows_tavilys_reason(self) -> None:
         cases: list[tuple[int, object, str]] = [
             (400, {"detail": {"error": "Invalid topic."}}, "Invalid topic."),

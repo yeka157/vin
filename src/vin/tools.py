@@ -551,17 +551,22 @@ def web_search(query: str, limit: int = 5) -> str:
         with cast(HTTPResponse, urlopen(request, timeout=SEARCH_TIMEOUT)) as response:
             body = cast(object, json.load(response))
     except HTTPError as error:
-        if error.code in (401, 403):
-            raise RuntimeError(
-                "Web search key was rejected. Ask the user to replace the key in /settings."
-            ) from None
-        if error.code in (429, 432, 433):
-            raise RuntimeError("Web search limit reached. Try again later.") from None
-        if error.code in (400, 422):
-            raise RuntimeError(
-                f"Web search request was rejected: {_tavily_error(error) or 'no details'}."
-            ) from None
-        raise RuntimeError(f"Web search failed (HTTP {error.code}).") from None
+        try:
+            if error.code in (401, 403):
+                raise RuntimeError(
+                    "Web search key was rejected. Ask the user to replace the key in /settings."
+                ) from None
+            if error.code in (429, 432, 433):
+                raise RuntimeError(
+                    "Web search limit reached. Try again later."
+                ) from None
+            if error.code in (400, 422):
+                raise RuntimeError(
+                    f"Web search request was rejected: {_tavily_error(error) or 'no details'}."
+                ) from None
+            raise RuntimeError(f"Web search failed (HTTP {error.code}).") from None
+        finally:
+            error.close()
     except URLError as error:
         raise RuntimeError(f"Web search failed: {error.reason}.") from None
     except OSError as error:
@@ -685,6 +690,7 @@ def web_fetch(url: str, offset: int = 0, limit: int = FETCH_CHARS) -> str:
                 size += len(chunk)
             truncated = size >= MAX_FETCH_BYTES and bool(response.read(1))
     except HTTPError as error:
+        error.close()
         if 300 <= error.code < 400:
             raise RuntimeError("Fetch failed: too many redirects.") from None
         raise RuntimeError(f"Fetch failed: HTTP {error.code} {error.reason}.") from None

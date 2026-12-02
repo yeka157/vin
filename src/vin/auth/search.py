@@ -75,6 +75,7 @@ def check_search_key(key: str) -> str:
         with cast(HTTPResponse, urlopen(request, timeout=15)) as response:
             _ = response.read()
     except HTTPError as error:
+        error.close()
         if error.code in (401, 403):
             raise RuntimeError("Tavily key was rejected.") from None
         raise RuntimeError(

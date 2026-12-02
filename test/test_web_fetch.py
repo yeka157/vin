@@ -171,6 +171,13 @@ class WebFetchTests(FetchTestCase):
                 output = self.fetch(Page(body))
                 self.assertTrue(output.endswith("The page has no readable text. It may need JavaScript to render."))
 
+    def test_a_failed_response_is_closed(self) -> None:
+        for code, reason in ((404, "Not Found"), (302, "Found")):
+            with self.subTest(code=code):
+                error = http_error(code, reason)
+                _ = self.failure(error)
+                self.assertTrue(error.fp.closed)
+
     def test_http_and_network_errors_have_their_own_messages(self) -> None:
         cases: list[tuple[BaseException, str]] = [
             (http_error(404, "Not Found"), "Fetch failed: HTTP 404 Not Found."),
