@@ -1,6 +1,7 @@
-"""The /settings menus: subagents, web search and its key, web fetch."""
+"""The /settings menus: subagents, web search and its key, web fetch, browser."""
 
 import asyncio
+import threading
 from typing import TYPE_CHECKING, Unpack
 
 from vin.auth.openrouter import mask_key
@@ -9,6 +10,7 @@ from vin.auth.search import (
     delete_search_key,
     save_search_key,
 )
+from vin.mcp import install_browser
 from vin.settings import save_settings
 from vin.tui.menus import choose_or_back, setting_row, task_is_cancelling
 from vin.types.settings import Settings, SettingsChange
@@ -129,6 +131,7 @@ async def change_settings(owner: "VinApp") -> None:
             ("subagents", setting_row("Subagents", "›")),
             ("search", setting_row("Web search", "›")),
             ("fetch", setting_row("Web fetch", "on" if owner.settings["fetch"] else "off")),
+            ("browser", setting_row("Browser", "on" if owner.settings["browser"] else "off")),
         ]
         choice = await choose_or_back(owner, "Settings", rows, focus)
         if choice is None:
@@ -138,5 +141,40 @@ async def change_settings(owner: "VinApp") -> None:
             await owner.change_web_search_settings()
         elif choice == "subagents":
             await owner.change_subagent_settings()
-        else:
+        elif choice == "fetch":
             await owner.toggle_fetch()
+        elif choice == "browser":
+            await owner.toggle_browser()
+        else:
+            return
+
+
+async def toggle_browser(owner: "VinApp") -> None:
+    if owner.settings["browser"]:
+        _ = owner.update_settings(browser=False)
+        owner.stop_browser()
+        return
+    cancel = threading.Event()
+    owner.install_cancel = cancel
+    loop = asyncio.get_running_loop()
+
+    def show(text: str) -> None:
+        owner.auth_status = f"Installing the browser (one time)… {text} · Esc to cancel"
+        owner.app.invalidate()
+
+    def progress(text: str) -> None:
+        loop.call_soon_threadsafe(show, text)
+
+    was_loading = owner.loading_model
+    owner.loading_model = True
+    show("starting")
+    try:
+        installed = await asyncio.to_thread(install_browser, progress, cancel)
+    finally:
+        owner.auth_status = None
+        owner.loading_model = was_loading
+        owner.install_cancel = None
+        owner.app.invalidate()
+    if installed:
+        _ = owner.update_settings(browser=True)
+        owner.start_browser()

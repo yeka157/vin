@@ -1,3 +1,4 @@
+from collections.abc import Callable
 import hashlib
 import itertools
 import json
@@ -5,6 +6,8 @@ import os
 from pathlib import Path
 import queue
 import re
+import selectors
+import shutil
 import signal
 import subprocess
 import threading
@@ -391,3 +394,60 @@ def browser_server_config() -> McpServerConfig:
 
 def is_builtin_browser(server: McpServer) -> bool:
     return server.name == "browser" and server.args == browser_server_config()["args"]
+
+
+def install_browser(progress: Callable[[str], None], cancel: threading.Event) -> bool:
+    if shutil.which("npx") is None:
+        raise RuntimeError(
+            "The browser needs Node.js (npx). Install it from nodejs.org, then turn Browser on."
+        )
+    BROWSER_DIR.mkdir(parents=True, exist_ok=True)
+    process = subprocess.Popen(
+        [
+            "npx",
+            "-y",
+            f"@playwright/mcp@{BROWSER_VERSION}",
+            "install-browser",
+            "chromium",
+            "--no-shell",
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        stdin=subprocess.DEVNULL,
+        env={**os.environ, "PLAYWRIGHT_BROWSERS_PATH": str(BROWSER_DIR)},
+        start_new_session=True,
+    )
+    assert process.stdout is not None
+    selector = selectors.DefaultSelector()
+    selector.register(process.stdout, selectors.EVENT_READ)
+    output = ""
+    while True:
+        if cancel.is_set():
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            process.wait()
+            selector.close()
+            process.stdout.close()
+            return False
+        if not selector.select(timeout=0.1):
+            continue
+        chunk = os.read(process.stdout.fileno(), 4096)
+        if not chunk:
+            break
+        output = (output + chunk.decode(errors="replace"))[-4000:]
+        found = cast(
+            list[tuple[str, str]], re.findall(r"(\d+)% of ([\d.]+ \w+)", output)
+        )
+        if found:
+            percent, size = found[-1]
+            progress(f"{percent}% of {size}")
+    selector.close()
+    process.stdout.close()
+    if process.wait() != 0:
+        last = [line for line in re.split(r"[\r\n]+", output) if line.strip()]
+        raise RuntimeError(
+            f"Could not install the browser: {last[-1].strip() if last else 'npx failed'}"
+        )
+    return True

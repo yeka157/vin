@@ -119,6 +119,10 @@ class VinApp:
         self.copied_until = 0.0
         self.picker_tab_focus = False
         self.search_key: str | None = None
+        self.install_cancel: Event | None = None
+
+    async def toggle_browser(self) -> None:
+        return await settings_menu.toggle_browser(self)
 
     async def ask_secret(self, message: str) -> str:
         return await menus.ask_secret(self, message)

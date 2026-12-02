@@ -194,8 +194,8 @@ ESC = asyncio.CancelledError()
 TOP = [("subagents", "Subagents           ›"), ("search", "Web search          ›")]
 
 
-def top(fetch: str = "on") -> list[tuple[str, str]]:
-    return [*TOP, ("fetch", f"Web fetch           {fetch}")]
+def top(fetch: str = "on", browser: str = "off") -> list[tuple[str, str]]:
+    return [*TOP, ("fetch", f"Web fetch           {fetch}"), ("browser", f"Browser             {browser}")]
 
 
 class SettingsCommandTests(unittest.TestCase):
