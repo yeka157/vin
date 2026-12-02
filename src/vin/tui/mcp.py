@@ -1,6 +1,7 @@
 """Starting and stopping MCP servers for the app."""
 
 import asyncio
+import logging
 from typing import TYPE_CHECKING
 
 from rich.text import Text
@@ -21,6 +22,8 @@ from vin.tui.menus import task_is_cancelling
 
 if TYPE_CHECKING:
     from vin.tui.app import VinApp
+
+log = logging.getLogger(__name__)
 
 
 async def start_mcp_servers(owner: "VinApp") -> None:
@@ -86,6 +89,7 @@ def _start_one(server: McpServer) -> None:
         server.start()
     except (McpError, OSError, ValueError) as error:
         server.error = str(error)
+        log.debug("mcp start %s failed: %s", server.name, type(error).__name__)
 
 
 def stop_mcp_servers(owner: "VinApp") -> None:

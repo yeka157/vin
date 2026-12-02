@@ -1,3 +1,5 @@
+import logging
+
 import jwt
 import json
 import webbrowser
@@ -44,6 +46,9 @@ JWKS_CLIENT = PyJWKClient(
     "https://auth.openai.com/.well-known/jwks.json",
     timeout=10,
 )
+
+
+log = logging.getLogger(__name__)
 
 
 class TokenExchangeError(RuntimeError):
@@ -349,7 +354,15 @@ def refresh_credentials(credentials: Credentials) -> Credentials:
         received_at,
     )
 
-    save_credential_record(updated)
+    old = f"{credentials.get('saved_at')}+{credentials.get('expires_in')}s"
+    new = f"{updated.get('saved_at')}+{updated.get('expires_in')}s"
+
+    try:
+        save_credential_record(updated)
+    except Exception:
+        log.debug("token refresh old=%s new=%s saved=no", old, new)
+        raise
+    log.debug("token refresh old=%s new=%s saved=yes", old, new)
     return updated
 
 

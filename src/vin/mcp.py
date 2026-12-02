@@ -2,6 +2,7 @@ from collections.abc import Callable
 import hashlib
 import itertools
 import json
+import logging
 import os
 from pathlib import Path
 import queue
@@ -31,6 +32,8 @@ BROWSER_VERSION = "0.0.86"
 BROWSER_DIR = BROWSER_HOME / "browsers"
 BROWSER_PROFILE = BROWSER_HOME / "profile"
 BROWSER_OUTPUT = BROWSER_HOME / "output"
+
+log = logging.getLogger(__name__)
 
 
 class McpError(Exception):
@@ -62,14 +65,15 @@ class McpServer:
         self.ready = False
 
     def start(self, timeout: float = STARTUP_TIMEOUT) -> None:
+        started = time.monotonic()
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
-        with self.log_path.open("a") as log:
+        with self.log_path.open("a") as log_file:
             try:
                 self.process = subprocess.Popen(
                     [self.command, *self.args],
                     stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE,
-                    stderr=log,
+                    stderr=log_file,
                     env={**os.environ, **self.env},
                     text=True,
                     bufsize=1,
@@ -94,6 +98,12 @@ class McpServer:
             self._send({"jsonrpc": "2.0", "method": "notifications/initialized"})
             self.tools = self.list_tools(timeout)
             self.ready = True
+        log.debug(
+            "mcp start %s %.2fs tools=%d",
+            self.name,
+            time.monotonic() - started,
+            len(self.tools),
+        )
 
     def _send(self, message: dict[str, JSONValue]) -> None:
         if self.process is None or self.process.stdin is None:
@@ -217,31 +227,49 @@ class McpServer:
         cancel: threading.Event | None = None,
         timeout: float = CALL_TIMEOUT,
     ) -> str:
+        started = time.monotonic()
+        failed = True
         try:
-            result = self.request(
-                "tools/call", {"name": tool, "arguments": arguments}, timeout, cancel
+            try:
+                result = self.request(
+                    "tools/call",
+                    {"name": tool, "arguments": arguments},
+                    timeout,
+                    cancel,
+                )
+            except McpError as error:
+                if "timed out" in str(error):
+                    raise McpError(
+                        f"MCP tool {tool} timed out after {int(timeout)} seconds."
+                    ) from None
+                raise
+            parts: list[str] = []
+            content = result.get("content")
+            for item in content if is_list(content) else []:
+                if not is_record(item):
+                    continue
+                text = item.get("text")
+                if item.get("type") == "text" and isinstance(text, str):
+                    parts.append(text)
+                elif item.get("type") == "image":
+                    parts.append("[image omitted]")
+            joined = "\n".join(parts)
+            is_error = result.get("isError") is True
+            failed = is_error
+            text = f"Tool error: {joined}" if is_error else joined
+            return text
+        finally:
+            log.debug(
+                "mcp call %s %s %.2fs failed=%s",
+                self.name,
+                tool,
+                time.monotonic() - started,
+                "yes" if failed else "no",
             )
-        except McpError as error:
-            if "timed out" in str(error):
-                raise McpError(
-                    f"MCP tool {tool} timed out after {int(timeout)} seconds."
-                ) from None
-            raise
-        parts: list[str] = []
-        content = result.get("content")
-        for item in content if is_list(content) else []:
-            if not is_record(item):
-                continue
-            text = item.get("text")
-            if item.get("type") == "text" and isinstance(text, str):
-                parts.append(text)
-            elif item.get("type") == "image":
-                parts.append("[image omitted]")
-        joined = "\n".join(parts)
-        return f"Tool error: {joined}" if result.get("isError") is True else joined
 
     def stop(self) -> None:
         self._stopped = True
+        log.debug("mcp stop %s", self.name)
         if self.process is None:
             return
         try:

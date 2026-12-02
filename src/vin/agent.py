@@ -1,4 +1,5 @@
 from contextlib import AbstractContextManager
+import logging
 from threading import Event
 import json
 import re
@@ -7,6 +8,8 @@ from vin.types.data import is_record, is_list
 from vin.types.history import History, ProviderItem
 from vin.types.agent import ErrorMessage, RequestFn, SubagentSender
 from vin.types.events import EventSender
+
+log = logging.getLogger(__name__)
 
 
 class AgentError(RuntimeError):
@@ -65,10 +68,12 @@ def execute_tool(
         tool_cancellation,
         truncate_output,
     )
+    from time import monotonic
 
     with tool_cancellation(cancel_event):
         check_cancelled()
         failed = False
+        started = monotonic()
 
         try:
             if name.startswith("mcp__"):
@@ -96,6 +101,12 @@ def execute_tool(
         if name.startswith("mcp__") and str(result).startswith("Tool error:"):
             failed = True
         output = truncate_output(str(result))
+        log.debug(
+            "tool %s %.2fs failed=%s",
+            name,
+            monotonic() - started,
+            "yes" if failed else "no",
+        )
         check_cancelled()
 
         if send is not None:
