@@ -5,11 +5,12 @@ from typing import cast
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from .credentials import save_private_json
+from vin.paths import VIN_HOME
 from vin.types.auth import OpenRouterAccount
 from vin.types.data import is_record
 
 
-ACCOUNT_PATH = Path.home() / ".config" / "vin" / "openrouter.json"
+ACCOUNT_PATH = VIN_HOME / "openrouter.json"
 KEY_URL = "https://openrouter.ai/api/v1/key"
 
 

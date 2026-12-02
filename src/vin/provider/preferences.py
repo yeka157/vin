@@ -1,4 +1,5 @@
 from typing import cast
+from vin.paths import VIN_HOME
 from vin.types.data import is_record
 from vin.types.models import ModelPreference
 
@@ -7,7 +8,7 @@ from pathlib import Path
 
 from vin.auth.credentials import save_private_json
 
-PREFERENCES_PATH = Path.home() / ".config" / "vin" / "preferences.json"
+PREFERENCES_PATH = VIN_HOME / "preferences.json"
 
 
 def load_model_preference() -> ModelPreference | None:

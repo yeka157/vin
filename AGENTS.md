@@ -9,6 +9,7 @@ Vin is a terminal coding agent in Python: a prompt-toolkit/Rich TUI, ChatGPT sig
 - `src/vin/provider/chatgpt.py` and `src/vin/provider/openrouter.py`: the provider-specific parts: the wire format (Responses or Chat Completions), sign-in details and the model list.
 - `src/vin/provider/events.py`: the event queue between the worker thread and the UI.
 - `src/vin/tools.py`: the four tools and `TOOL_REGISTRY`.
+- `src/vin/paths.py`: where Vin keeps its files (all under `~/.vin`), and the one-time move from the old `~/.config/vin`, `~/.local/share/vin` and `~/.cache/vin`. New files get their path from here.
 - `src/vin/settings.py`: everything `/settings` changes, saved in one flat `settings.json`. Secrets keep their own files (`auth/`).
 - `src/vin/types/`: every named type (TypedDicts, `type` aliases, Protocols), one module per area: `data` (JSON values and guards), `history`, `models`, `auth`, `transcript`, `sessions`, `settings`, `events`, `agent` (the provider contract), `chatgpt` (the Responses client shape). Import from the owning module; `vin.types` itself exports nothing. A new type goes in the module for its area, or a new module when it starts a new area. These modules import only the standard library, Rich and each other, so anything can use them without an import cycle.
 - `src/vin/tui/`: the terminal app. `app.py` holds `VinApp` (state, the input loop and commands) and one-line methods that call the area modules: `turns.py` (running a turn), `model_menu.py`, `settings_menu.py`, `accounts.py`, `menus.py` (inline menus and prompts), `conversations.py` (resume/rename). Also key bindings, layout and transcript rendering. Area modules take the app as `owner: "VinApp"`. Tests patch a dependency where it is used; `patch_app` in `test/tui_application_helpers.py` patches a name in every `vin.tui` module that has it.
@@ -19,7 +20,7 @@ Vin is a terminal coding agent in Python: a prompt-toolkit/Rich TUI, ChatGPT sig
 
 Run from the repo root; running inside `test/` breaks the helper imports.
 
-- Tests: `HOME="$(mktemp -d)" .venv/bin/python -m unittest discover -s test`. The empty HOME keeps a test whose patch misses from writing to the real `~/.config/vin`.
+- Tests: `HOME="$(mktemp -d)" .venv/bin/python -m unittest discover -s test`. The empty HOME keeps a test whose patch misses from writing to the real `~/.vin`.
 - Types: `uv run basedpyright` (strict, `reportAny` is an error)
 - Whitespace: `git diff --check`
 

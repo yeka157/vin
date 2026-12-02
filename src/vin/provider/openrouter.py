@@ -1,9 +1,9 @@
 import json
-from pathlib import Path
 from queue import SimpleQueue
 from threading import Event
 
 from urllib.error import HTTPError, URLError
+from vin.paths import VIN_HOME
 from vin.agent import AgentError
 from vin.auth.credentials import save_private_json
 from vin.types.events import EventSender, ReplyEvent
@@ -232,7 +232,7 @@ def stream_openrouter_response(
 
 
 CATALOG_URL = "https://openrouter.ai/api/v1/models"
-WHITELIST_PATH = Path.home() / ".config" / "vin" / "openrouter_models.json"
+WHITELIST_PATH = VIN_HOME / "openrouter_models.json"
 
 
 def _per_million(value: object) -> float | None:

@@ -5,11 +5,12 @@ from typing import cast
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from vin.paths import VIN_HOME
 from vin.auth.credentials import save_private_json
 from vin.types.data import is_record
 
 TAVILY_SEARCH_URL = "https://api.tavily.com/search"
-SEARCH_KEY_PATH = Path.home() / ".config" / "vin" / "search.json"
+SEARCH_KEY_PATH = VIN_HOME / "search.json"
 
 
 def _read_saved_key_file() -> dict[str, object] | None:

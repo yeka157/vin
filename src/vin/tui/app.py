@@ -30,6 +30,7 @@ from vin.auth.openrouter import (
 )
 from vin.auth.search import load_search_key
 from vin.mcp import McpServer
+from vin.paths import move_to_vin_home
 from vin.provider.model_cache import load_cached_chatgpt_models
 from vin.provider.openrouter import load_openrouter_whitelist
 from vin.provider.preferences import load_model_preference
@@ -635,6 +636,10 @@ class VinApp:
                 "persist": False,
             }
         )
+        for problem in move_to_vin_home():
+            self.transcript.append(
+                {"role": "notice", "content": Text(problem, style="red"), "persist": False}
+            )
         build_workspace(self)
         self.loading_model = True
         self.run_conversation()

@@ -1,5 +1,6 @@
 from collections.abc import Mapping
 from typing import cast
+from vin.paths import VIN_HOME
 from vin.types.auth import AccountRecord, Registration, Credentials, Identity
 from vin.types.data import Pathish, is_record, is_string_list, json_value
 
@@ -11,7 +12,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from uuid import UUID, uuid4
 
-HOST_ID_PATH = Path.home() / ".config" / "vin" / "host_id"
+HOST_ID_PATH = VIN_HOME / "host_id"
 CREDENTIALS_DIR = HOST_ID_PATH.parent / "accounts"
 ACTIVE_SESSION_PATH = HOST_ID_PATH.parent / "active_session.json"
 OPENAI_ISSUER = "https://auth.openai.com"

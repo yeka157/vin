@@ -140,9 +140,13 @@ Resuming an interrupted conversation restores its saved progress without rerunni
 
 | Data | Location |
 | --- | --- |
-| Saved conversations | `~/.local/share/vin/sessions/` |
-| Account credentials, OpenRouter key, model preference and OpenRouter model list | `~/.config/vin/` |
-| Cached ChatGPT model list | `~/.cache/vin/chatgpt/` |
+| Account credentials, OpenRouter key, settings, model preference, OpenRouter model list and MCP config | `~/.vin/` |
+| Saved conversations | `~/.vin/sessions/` |
+| MCP server logs | `~/.vin/logs/mcp/` |
+| Browser, its profile and page snapshots (when Browser is on) | `~/.vin/browser/` |
+| Cached ChatGPT model list | `~/.vin/cache/chatgpt/` |
+
+Vin used to keep these in `~/.config/vin`, `~/.local/share/vin` and `~/.cache/vin`. The first launch after updating moves them into `~/.vin`.
 
 Saved conversations can contain prompts, responses, file contents and command output. Credential files are stored locally with owner-only permissions; they are not encrypted.
 

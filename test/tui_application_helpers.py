@@ -84,8 +84,9 @@ def patch_app(*, create: bool = False, **replacements: object) -> Generator[None
 @contextmanager
 def patch_tui(module: ModuleType, *, create: bool = False, **replacements: object) -> Generator[None]:
     owners = {"PromptSession": layout, "Application": layout, "Console": transcript_ui}
-    # Startup reads files in ~/.config/vin; keep tests off the real ones unless a test replaces them.
-    replacements = {"load_openrouter_account": Mock(return_value=None),
+    # Startup reads and moves files in ~/.vin; keep tests off the real ones unless a test replaces them.
+    replacements = {"move_to_vin_home": Mock(return_value=[]),
+                    "load_openrouter_account": Mock(return_value=None),
                     "load_openrouter_whitelist": Mock(return_value=[]),
                     "load_search_key": Mock(return_value=None),
                     "load_settings": Mock(side_effect=lambda: DEFAULT_SETTINGS.copy())} | replacements

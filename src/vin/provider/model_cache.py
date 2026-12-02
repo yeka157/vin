@@ -1,5 +1,6 @@
 from collections.abc import Mapping
 from typing import cast
+from vin.paths import CACHE_DIR
 from vin.types.data import is_record, is_list, is_string_list
 from vin.types.models import ModelMetadata, Provider
 
@@ -9,7 +10,7 @@ from pathlib import Path
 
 from vin.auth.credentials import save_private_json
 
-MODEL_CACHE_DIR = Path.home() / ".cache" / "vin" / "chatgpt"
+MODEL_CACHE_DIR = CACHE_DIR / "chatgpt"
 
 
 def _cache_path(credentials: Mapping[str, object] | None) -> Path:

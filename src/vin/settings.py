@@ -1,4 +1,4 @@
-"""Saved settings in ~/.config/vin/settings.json, one flat record for every topic in /settings.
+"""Saved settings in ~/.vin/settings.json, one flat record for every topic in /settings.
 
 Secrets stay in their own files (the web search key is in search.json).
 """
@@ -7,11 +7,12 @@ import json
 from pathlib import Path
 from typing import cast
 
+from vin.paths import VIN_HOME
 from vin.auth.credentials import save_private_json
 from vin.types.data import is_record
 from vin.types.settings import Settings
 
-SETTINGS_PATH = Path.home() / ".config" / "vin" / "settings.json"
+SETTINGS_PATH = VIN_HOME / "settings.json"
 DEFAULT_SETTINGS: Settings = {
     "subagents": True,
     "subagent_budget": 8,

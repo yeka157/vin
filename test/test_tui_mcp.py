@@ -309,8 +309,8 @@ class BrowserConfigTests(unittest.TestCase):
                                           "--user-data-dir", str(mcp.BROWSER_PROFILE),
                                           "--output-dir", str(mcp.BROWSER_OUTPUT)])
         self.assertEqual(config["env"], {"PLAYWRIGHT_BROWSERS_PATH": str(mcp.BROWSER_DIR)})
-        share = Path.home() / ".local" / "share" / "vin"
-        self.assertEqual({mcp.BROWSER_DIR.parent, mcp.BROWSER_PROFILE.parent, mcp.BROWSER_OUTPUT.parent}, {share},
+        browser_home = Path.home() / ".vin" / "browser"
+        self.assertEqual({mcp.BROWSER_DIR.parent, mcp.BROWSER_PROFILE.parent, mcp.BROWSER_OUTPUT.parent}, {browser_home},
                          "Nothing goes into the project: page snapshots too live in Vin's folder.")
 
 

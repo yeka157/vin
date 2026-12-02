@@ -1,5 +1,6 @@
 from collections.abc import Generator
 from typing import cast
+from vin.paths import VIN_HOME
 from vin.types.data import Pathish
 from vin.types.sessions import SessionRecord
 
@@ -16,7 +17,7 @@ from vin.auth.credentials import save_private_json
 from vin.sessions.records import validate_session
 
 
-SESSIONS_DIR = Path.home() / ".local" / "share" / "vin" / "sessions"
+SESSIONS_DIR = VIN_HOME / "sessions"
 
 
 def project_key(project_dir: Pathish) -> str:

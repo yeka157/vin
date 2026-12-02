@@ -14,6 +14,7 @@ import threading
 import time
 from typing import TextIO, cast
 
+from vin.paths import BROWSER_HOME, LOG_DIR, VIN_HOME
 from vin.auth.credentials import save_private_json
 from vin.types.data import JSONValue, is_list, is_record, json_value
 from vin.types.mcp import McpServerConfig, McpTool
@@ -21,15 +22,15 @@ from vin.types.mcp import McpServerConfig, McpTool
 STARTUP_TIMEOUT = 30
 CALL_TIMEOUT = 120
 PROTOCOL_VERSION = "2025-06-18"
-MCP_CONFIG_PATH = Path.home() / ".config" / "vin" / "mcp.json"
-MCP_ANSWERS_PATH = Path.home() / ".config" / "vin" / "mcp_projects.json"
-MCP_LOG_DIR = Path.home() / ".local" / "share" / "vin" / "mcp"
+MCP_CONFIG_PATH = VIN_HOME / "mcp.json"
+MCP_ANSWERS_PATH = VIN_HOME / "mcp_projects.json"
+MCP_LOG_DIR = LOG_DIR / "mcp"
 SERVER_NAME = re.compile(r"[A-Za-z0-9_-]+")
 MAX_TOOL_NAME = 64
 BROWSER_VERSION = "0.0.86"
-BROWSER_DIR = Path.home() / ".local" / "share" / "vin" / "browsers"
-BROWSER_PROFILE = Path.home() / ".local" / "share" / "vin" / "browser-profile"
-BROWSER_OUTPUT = Path.home() / ".local" / "share" / "vin" / "browser-output"
+BROWSER_DIR = BROWSER_HOME / "browsers"
+BROWSER_PROFILE = BROWSER_HOME / "profile"
+BROWSER_OUTPUT = BROWSER_HOME / "output"
 
 
 class McpError(Exception):
