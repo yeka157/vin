@@ -34,8 +34,12 @@ def make_senders(
         def send(kind: Literal["usage"], value: TokenUsage) -> None: ...
         @overload
         def send(kind: Literal["complete"], value: History | None) -> None: ...
+        @overload
+        def send(kind: Literal["progress"], value: History) -> None: ...
         def send(
-            kind: TextEventKind | ToolEventKind | Literal["usage", "complete"],
+            kind: (
+                TextEventKind | ToolEventKind | Literal["usage", "complete", "progress"]
+            ),
             value: str | ToolStarted | ToolEnded | TokenUsage | History | None = None,
         ) -> None:
             if kind == "tool_started":
@@ -58,6 +62,8 @@ def make_senders(
             ):
                 put((kind, value))
             elif kind == "complete" and (value is None or isinstance(value, list)):
+                put((kind, value))
+            elif kind == "progress" and isinstance(value, list):
                 put((kind, value))
 
         return send

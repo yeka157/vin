@@ -753,6 +753,35 @@ class SessionRestoreTests(unittest.TestCase):
         self.assertEqual(transcript[-2]["content"], "Unfinished assistant fragment")
         self.assertEqual(record, original)
 
+    def test_a_crash_after_tool_results_restores_them_and_closes_the_running_call(self) -> None:
+        record = self.interrupted_record(tools_used=True)
+        turn: History = [
+            *self.messages,
+            {"role": "user", "content": "Continue review"},
+            {"type": "function_call", "name": "read", "call_id": "call_a", "arguments": "{}", "status": "completed"},
+            {"type": "function_call_output", "call_id": "call_a", "output": "1: hello"},
+            {"type": "function_call", "name": "edit", "call_id": "call_b", "arguments": "{}", "status": "completed"},
+        ]
+        active = record["active_turn"]
+        assert active is not None
+        active["history"] = turn
+        validate_session(record, self.project)
+
+        messages, _ = self.restore(record)
+        self.assertEqual(messages[:-2], turn)
+        self.assertEqual(messages[-2], {"type": "function_call_output", "call_id": "call_b",
+                                        "output": "Not run: the turn was interrupted."})
+        self.assertEqual(messages[-1]["role"], "assistant")
+        self.assertIn("Turn interrupted after tool use.", str(messages[-1]["content"]))
+
+    def test_invalid_saved_turn_history_is_rejected(self) -> None:
+        for value in ("text", [1], [{"role": "user"}, "x"]):
+            with self.subTest(value=value):
+                record = self.interrupted_record(tools_used=True)
+                cast(dict[str, object], record["active_turn"])["history"] = value
+                with self.assertRaisesRegex(ValueError, "Invalid active-turn history."):
+                    validate_session(record, self.project)
+
     def test_text_only_interruption_keeps_previous_model_context_without_partial_reply(self) -> None:
         record = self.interrupted_record(tools_used=False)
         original = deepcopy(record)

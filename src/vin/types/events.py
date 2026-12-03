@@ -33,6 +33,7 @@ type ReplyEvent = (
     | tuple[Literal["usage"], TokenUsage]
     | tuple[Literal["complete"], History | None]
     | tuple[Literal["subagent"], SubagentEvent]
+    | tuple[Literal["progress"], History]
 )
 
 
@@ -50,6 +51,8 @@ class EventSender(Protocol):
     def __call__(self, kind: Literal["usage"], value: TokenUsage, /) -> None: ...
     @overload
     def __call__(self, kind: Literal["complete"], value: History | None, /) -> None: ...
+    @overload
+    def __call__(self, kind: Literal["progress"], value: History, /) -> None: ...
 
 
 @runtime_checkable

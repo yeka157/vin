@@ -19,22 +19,28 @@ def restore_session(record: SessionRecord, project_dir: Pathish) -> tuple[Histor
 
     if record["active_turn"] is not None:
         if record["active_turn"]["tools_used"]:
-            messages.extend(
-                [
-                    {
-                        "role": "user",
-                        "content": record["active_turn"]["prompt"],
-                    },
-                    {
-                        "role": "assistant",
-                        "content": (
-                            "Turn interrupted after tool use. "
-                            "Changes may already exist; read relevant "
-                            "files before retrying."
-                        ),
-                    },
-                ]
-            )
+            saved = record['active_turn'].get('history')
+            if saved:
+                from vin.agent import close_open_calls
+                messages = close_open_calls(deepcopy(saved))
+                messages.append({"role": "assistant", "content": "Turn interrupted after tool use. Changes may already exist; read relevant files before retrying."})
+            else:
+                messages.extend(
+                    [
+                        {
+                            "role": "user",
+                            "content": record["active_turn"]["prompt"],
+                        },
+                        {
+                            "role": "assistant",
+                            "content": (
+                                "Turn interrupted after tool use. "
+                                "Changes may already exist; read relevant "
+                                "files before retrying."
+                            ),
+                        },
+                    ]
+                )
         for entry in reversed(transcript):
             if entry["role"] == "user":
                 break

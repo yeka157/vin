@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from threading import Event
+from typing import cast
 import unittest
 from unittest.mock import patch
 
@@ -27,7 +28,8 @@ class ProviderNeutralLoopTests(unittest.TestCase):
         sent: list[tuple[str, object]] = []
 
         def send(kind: TextEventKind | ToolEventKind | str, value: str | ToolStarted | ToolEnded | TokenUsage | History | None) -> None:
-            sent.append((kind, value))
+            if kind != "progress":
+                sent.append((kind, value))
 
         with patch.object(agent, "execute_tool", return_value="1: hello") as execute:
             history = agent.run_agent_turn(request, list(user), send, Event())
@@ -98,6 +100,52 @@ class PartialWorkTests(unittest.TestCase):
                        "output": "Not run: the turn was interrupted."}, agent.close_open_calls(inputs))
 
 
+class ProgressEventTests(unittest.TestCase):
+    def test_the_history_is_sent_after_every_tool_result_as_a_copy(self) -> None:
+        user: History = [{"role": "user", "content": "Read two files."}]
+        calls: History = [
+            {"type": "function_call", "call_id": f"call_{n}", "name": "read", "arguments": f'{{"path":"{n}"}}',
+             "status": "completed"} for n in (1, 2)]
+        answer: History = [{"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "Done"}]}]
+        replies = iter([(calls, False), (answer, True)])
+
+        def request(history: History, _send: object, _subagent: bool, _compact: bool) -> tuple[History, bool]:
+            return next(replies)
+
+        progress: list[History] = []
+
+        def send(kind: str, value: object) -> None:
+            if kind == "progress":
+                progress.append(cast(History, value))
+
+        with patch.object(agent, "execute_tool", side_effect=["one", "two"]):
+            history = agent.run_agent_turn(request, list(user), cast(EventSender, send), Event())
+        assert history is not None
+        self.assertEqual(len(progress), 2)
+        self.assertEqual(progress[0], user + calls + [{"type": "function_call_output", "call_id": "call_1", "output": "one"}])
+        self.assertEqual(progress[1][-1], {"type": "function_call_output", "call_id": "call_2", "output": "two"})
+        progress[1][-1]["output"] = "changed in the UI"
+        self.assertEqual(history[4]["output"], "two", "The worker's history is never shared.")
+
+    def test_subagents_send_no_progress(self) -> None:
+        calls: History = [{"type": "function_call", "call_id": "c", "name": "read", "arguments": "{}", "status": "completed"}]
+        answer: History = [{"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "Done"}]}]
+        replies = iter([(calls, False), (answer, True)])
+
+        def request(history: History, _send: object, _subagent: bool, _compact: bool) -> tuple[History, bool]:
+            return next(replies)
+
+        kinds: list[str] = []
+
+        def send(kind: str, _value: object) -> None:
+            kinds.append(kind)
+
+        with patch.object(agent, "execute_tool", return_value="x"):
+            _ = agent.run_agent_turn(request, [{"role": "user", "content": "go"}],
+                                     cast(EventSender, send), Event(), subagent=True)
+        self.assertNotIn("progress", kinds)
+
+
 class TaskToolTests(unittest.TestCase):
     def setUp(self) -> None:
         self.cancel = Event()
@@ -106,7 +154,8 @@ class TaskToolTests(unittest.TestCase):
         self.sent: list[tuple[str, object]] = []
 
     def send(self, kind: TextEventKind | ToolEventKind | str, value: str | ToolStarted | ToolEnded | TokenUsage | History | None) -> None:
-        self.sent.append((kind, value))
+        if kind != "progress":  # covered in ProgressEventTests
+            self.sent.append((kind, value))
 
     def run_turn(
         self,

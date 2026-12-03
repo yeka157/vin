@@ -341,6 +341,8 @@ def run_agent_turn(
                     "output": result,
                 }
             )
+            if not subagent:
+                send("progress", [item.copy() for item in history])
             if cancel_event.is_set():
                 return None
     raise AgentError(f"Model request limit exceeded: maximum {max_requests}.")

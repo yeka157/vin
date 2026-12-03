@@ -74,6 +74,7 @@ class SavedSubagent(TypedDict):
 class ActiveTurn(TypedDict):
     prompt: str
     tools_used: bool
+    history: NotRequired[History]
 
 
 class SessionRecord(TypedDict):

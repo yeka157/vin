@@ -480,6 +480,26 @@ class SessionReplyCheckpointTests(unittest.IsolatedAsyncioTestCase):
     def saved(self) -> SessionRecord:
         return present(storage.load_session(self.project, self.session_id))
 
+    async def test_the_turns_history_is_saved_after_each_tool_result(self) -> None:
+        progress: History = [*self.previous, {"role": "user", "content": self.prompt},
+                             {"type": "function_call", "call_id": "c1", "name": "read", "arguments": "{}"},
+                             {"type": "function_call_output", "call_id": "c1", "output": "1: hello"}]
+        saved_turns: list[object] = []
+        real_save = conversations.save_session
+
+        def spy(project_dir: object, record: SessionRecord, *args: object, **kwargs: object) -> object:
+            saved_turns.append(deepcopy(record["active_turn"]))
+            return real_save(project_dir, record, *args, **kwargs)  # pyright: ignore[reportArgumentType]
+
+        reply: History = [{"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "Done"}]}]
+        with patch.object(conversations, "save_session", spy):
+            _ = await self.run_turn([("tool_started", {"name": "read", "detail": "a"}),
+                                     ("tool_finished", {"name": "read", "output": "1: hello"}),
+                                     ("progress", progress), ("text", "Done"), ("complete", progress + reply)])
+        self.assertIn({"prompt": self.prompt, "tools_used": True, "history": progress}, saved_turns,
+                      "A crash after the tool result would keep it.")
+        self.assertIsNone(self.saved()["active_turn"], "A normal end leaves nothing behind.")
+
     async def test_manual_mode_sends_only_existing_context_with_explicit_threshold(self) -> None:
         for window in (None, 500000):
             with self.subTest(window=window):

@@ -174,6 +174,10 @@ def validate_session(record: object, project_dir: Pathish) -> None:
         if type(active_turn.get("tools_used")) is not bool:
             raise ValueError("Invalid active-turn tool flag.")
 
+        history = active_turn.get("history", [])
+        if not is_list(history) or any(not is_dictionary(item) for item in history):
+            raise ValueError("Invalid active-turn history.")
+
     try:
         json.dumps(record, allow_nan=False)
     except TypeError, ValueError:

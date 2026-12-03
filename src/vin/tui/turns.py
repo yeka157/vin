@@ -220,6 +220,10 @@ async def stream_reply(
                 )
                 if target is not None:
                     apply_subagent_event(target, event[1]["event"])
+            elif event[0] == "progress":
+                if owner.active_turn is not None:
+                    owner.active_turn["history"] = event[1]
+                owner.checkpoint_session(force=True)
             elif event[0] == "complete":
                 value = event[1]
                 entry["streaming"] = False
