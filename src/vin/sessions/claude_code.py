@@ -23,7 +23,7 @@ def project_slug(project_dir: Path) -> str:
     return re.sub(r"[^A-Za-z0-9]", "-", str(project_dir.resolve()))
 
 
-def _record(line: str) -> dict[str, object] | None:
+def parse_record(line: str) -> dict[str, object] | None:
     try:
         value = cast(object, json.loads(line))
     except ValueError:
@@ -66,7 +66,7 @@ def _head(path: Path) -> tuple[str | None, str | None]:
         for count, line in enumerate(file):
             if count >= HEAD_LINES:
                 break
-            record = _record(line)
+            record = parse_record(line)
             if record is None:
                 continue
             value = record.get("cwd")
@@ -90,7 +90,7 @@ def _tail_title(path: Path) -> str | None:
     custom: str | None = None
     ai: str | None = None
     for line in lines:
-        record = _record(line)
+        record = parse_record(line)
         if record is None:
             continue
         if record.get("type") == "custom-title" and isinstance(
@@ -139,7 +139,7 @@ def _branch(path: Path) -> list[dict[str, object]]:
 
     with path.open(encoding="utf-8", errors="replace") as file:
         for line in file:
-            record = _record(line)
+            record = parse_record(line)
             if record is None:
                 continue
             uuid = record.get("uuid")
@@ -220,7 +220,7 @@ def _text_parts(content: object) -> str:
     return "\n".join(part for part in parts if isinstance(part, str))
 
 
-def _assistant_text(text: str) -> ProviderItem:
+def assistant_text(text: str) -> ProviderItem:
     return {
         "type": "message",
         "role": "assistant",
@@ -279,7 +279,7 @@ def claude_code_history(path: Path, project_dir: Path) -> History:
                     )
                 elif isinstance(call_id, str) and call_id in notes:
                     history.append(
-                        _assistant_text(f"{notes.pop(call_id)}: {output[:NOTE_CHARS]}")
+                        assistant_text(f"{notes.pop(call_id)}: {output[:NOTE_CHARS]}")
                     )
 
             if text.strip() and not text.lstrip().startswith("<"):
@@ -294,7 +294,7 @@ def claude_code_history(path: Path, project_dir: Path) -> History:
                     and isinstance(text := part.get("text"), str)
                     and text.strip()
                 ):
-                    history.append(_assistant_text(text))
+                    history.append(assistant_text(text))
                 elif part.get("type") == "tool_use":
                     call_id, name, args = (
                         part.get("id"),
@@ -323,5 +323,5 @@ def claude_code_history(path: Path, project_dir: Path) -> History:
                         }
                     )
 
-    history.extend(_assistant_text(f"{note}: no result.") for note in notes.values())
+    history.extend(assistant_text(f"{note}: no result.") for note in notes.values())
     return close_open_calls(history)
