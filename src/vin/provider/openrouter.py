@@ -301,6 +301,7 @@ def list_openrouter_models() -> list[ModelMetadata]:
             is_record(entry)
             and isinstance(slug := entry.get("id"), str)
             and slug.strip()
+            and not slug.endswith(":batch")
             and is_list(parameters := entry.get("supported_parameters"))
             and "tools" in parameters
         ):
@@ -352,7 +353,11 @@ def load_openrouter_whitelist() -> list[ModelMetadata]:
         raise RuntimeError("Could not read saved OpenRouter models.") from None
 
     try:
-        return parse_models(payload, "openrouter")
+        return [
+            model
+            for model in parse_models(payload, "openrouter")
+            if not model["slug"].endswith(":batch")
+        ]
     except ValueError:
         raise RuntimeError("Saved OpenRouter models are invalid.") from None
 
@@ -362,3 +367,17 @@ def save_openrouter_whitelist(models: list[ModelMetadata]) -> None:
         save_private_json(WHITELIST_PATH, models)
     except OSError, RuntimeError:
         raise RuntimeError("Could not save OpenRouter models.") from None
+
+
+def remove_batch_models() -> list[str]:
+    try:
+        payload = cast(object, json.loads(WHITELIST_PATH.read_text(encoding="utf-8")))
+        saved = parse_models(payload, "openrouter")
+    except OSError, ValueError:
+        return []
+    removed = [model["slug"] for model in saved if model["slug"].endswith(":batch")]
+    if removed:
+        save_openrouter_whitelist(
+            [model for model in saved if model["slug"] not in removed]
+        )
+    return removed

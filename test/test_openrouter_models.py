@@ -55,6 +55,7 @@ class CatalogTests(unittest.TestCase):
             {"id": "acme/chat", "name": "Acme: Chat", "supported_parameters": ["temperature"]},
             {"id": "acme/plain", "name": "Plain"},
             {"id": "acme/unnamed", "name": " ", "context_length": 0, "supported_parameters": ["tools"]},
+            {"id": "acme/coder:batch", "name": "Acme: Coder (batch)", "supported_parameters": ["tools"]},
             {"id": "", "supported_parameters": ["tools"]},
             {"name": "No id", "supported_parameters": ["tools"]},
             "not a record",
@@ -127,6 +128,24 @@ class WhitelistFileTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.path = Path(temporary.name) / "vin" / "openrouter_models.json"
         self.enterContext(patch.object(openrouter, "WHITELIST_PATH", self.path))
+
+    def test_saved_batch_models_are_ignored_and_removed_once(self) -> None:
+        batch: ModelMetadata = {"slug": "acme/coder:batch", "display_name": "Acme: Coder (batch)", "provider": "openrouter"}
+        openrouter.save_openrouter_whitelist([CODER, batch, OPUS])
+        self.assertEqual(openrouter.load_openrouter_whitelist(), [CODER, OPUS], "Ignored even before cleanup.")
+        self.assertEqual(openrouter.remove_batch_models(), ["acme/coder:batch"])
+        self.assertEqual([model["slug"] for model in openrouter.load_openrouter_whitelist()],
+                         [CODER["slug"], OPUS["slug"]])
+        self.assertNotIn(":batch", self.path.read_text(), "The saved file itself was cleaned.")
+        self.assertEqual(openrouter.remove_batch_models(), [], "Nothing left to remove.")
+
+    def test_removing_batch_models_with_no_or_a_bad_file_does_nothing(self) -> None:
+        self.assertEqual(openrouter.remove_batch_models(), [])
+        self.assertFalse(self.path.exists())
+        self.path.parent.mkdir(parents=True)
+        _ = self.path.write_text("{broken", encoding="utf-8")
+        self.assertEqual(openrouter.remove_batch_models(), [])
+        self.assertEqual(self.path.read_text(), "{broken")
 
     def test_missing_file_is_an_empty_list(self) -> None:
         self.assertEqual(openrouter.load_openrouter_whitelist(), [])

@@ -548,6 +548,21 @@ class SearchSettingsCommandTests(unittest.TestCase):
         self.assertEqual(str(entry["content"]), "Saved web search key is invalid.")
         self.assertIsNone(app.search_key)
 
+    def test_saved_batch_models_are_removed_at_startup_with_a_notice(self) -> None:
+        app = VinApp()
+        common = {
+            "load_settings": Mock(return_value=ON),
+            "load_model_preference": Mock(return_value=None),
+            "load_openrouter_account": Mock(return_value={"key": KEY, "label": "test"}),
+            "load_openrouter_whitelist": Mock(return_value=[]),
+            "remove_batch_models": Mock(return_value=["acme/a:batch", "acme/b:batch"]),
+        }
+        with patch_app(create=True, load_search_key=Mock(return_value=None), **common):
+            asyncio.run(app.initialize_session())
+        notices = [str(entry["content"]) for entry in app.transcript]
+        self.assertIn("Removed acme/a:batch, acme/b:batch from your OpenRouter models: :batch models only work "
+                      "with OpenRouter's Batch API, not chat.", notices)
+
 
 class TasksCommandTests(unittest.TestCase):
     def setUp(self) -> None:

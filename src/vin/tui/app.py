@@ -32,7 +32,7 @@ from vin.auth.search import load_search_key
 from vin.mcp import McpServer
 from vin.paths import VIN_HOME, move_to_vin_home
 from vin.provider.model_cache import load_cached_chatgpt_models
-from vin.provider.openrouter import load_openrouter_whitelist
+from vin.provider.openrouter import load_openrouter_whitelist, remove_batch_models
 from vin.provider.preferences import load_model_preference
 from vin.provider.prompts import large_instruction_files
 from vin.sessions.records import new_session
@@ -554,6 +554,18 @@ class VinApp:
             try:
                 self.openrouter = load_openrouter_account()
                 if self.openrouter is not None:
+                    removed = remove_batch_models()
+                    if removed:
+                        self.transcript.append(
+                            {
+                                "role": "notice",
+                                "content": Text(
+                                    f"Removed {', '.join(removed)} from your OpenRouter models: :batch models only work "
+                                    "with OpenRouter's Batch API, not chat.",
+                                    style="yellow",
+                                ),
+                            }
+                        )
                     self.set_models("openrouter", load_openrouter_whitelist())
             except RuntimeError as error:
                 self.transcript.append(
