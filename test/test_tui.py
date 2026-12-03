@@ -599,7 +599,6 @@ class ModelCommandTests(unittest.TestCase):
         self.load_session = Mock(side_effect=lambda: self.credentials)
         self.login = Mock(return_value=self.signed_in)
         self.logout = Mock(return_value=fixture_registration())
-        self.login_picker = Mock(return_value="chatgpt")
         self.catalog = Mock(return_value=self.models)
         self.load = Mock(return_value={"provider": "chatgpt", "model": "old-model"})
         self.choose = Mock(return_value="new-model")
@@ -623,7 +622,6 @@ class ModelCommandTests(unittest.TestCase):
             load_active_session=self.load_session,
             refresh_credentials=self.refresh,
             logout_chatgpt=self.logout,
-            choose_login_method=self.login_picker,
             login_with_chatgpt=self.login,
             list_chatgpt_models=self.catalog,
             load_model_preference=self.load,
@@ -1109,7 +1107,6 @@ class ModelCommandTests(unittest.TestCase):
                 [("old-model", "Old Model"), ("new-model", "New Model")],
             ),
         ])
-        self.login_picker.assert_not_called()
         self.choose.assert_not_called()
         self.assertEqual(self.vin_app.credentials, self.signed_in)
         self.save.assert_called_once_with("chatgpt", "new-model")

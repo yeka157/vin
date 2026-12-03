@@ -87,21 +87,6 @@ def setting_row(label: str, value: str) -> str:
     return f"{label:<20}{value}"
 
 
-def choose_login_method() -> str:
-    bindings = KeyBindings()
-
-    @bindings.add("c-d")
-    def exit_menu(event: KeyPressEvent) -> None:
-        event.app.exit(exception=EOFError())
-
-    return choice(
-        message="Sign in to Vin",
-        options=[("chatgpt", "Sign in with ChatGPT")],
-        symbol="❯",
-        key_bindings=bindings,
-    )
-
-
 def choose_chatgpt_model(models: Sequence[ModelMetadata]) -> str:
     if not models:
         raise RuntimeError("No ChatGPT models are available for this account.")
