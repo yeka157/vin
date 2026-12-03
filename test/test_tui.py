@@ -16,6 +16,11 @@ from io import StringIO
 from rich.console import Console
 from prompt_toolkit.document import Document
 from prompt_toolkit.formatted_text import to_formatted_text
+from prompt_toolkit.completion import WordCompleter
+from rich.markdown import Markdown
+from rich.text import Text
+from vin.tui.completion import SessionCompleter
+from vin.tui.layout import build_workspace
 from prompt_toolkit.application.current import create_app_session, set_app
 from prompt_toolkit.input import DummyInput, create_pipe_input
 from prompt_toolkit.output import DummyOutput
@@ -1511,6 +1516,64 @@ class NoModelInputTests(unittest.TestCase):
         self.assertEqual(self.buffer.text, "")
         self.assertEqual(list(self.vin_app.queued_prompts), ["explain this repo"])
         self.assertEqual(self.vin_app.transcript, [])
+
+
+class SlashCommandInputTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.vin_app = vin.VinApp()
+        self.vin_app.app = Mock()
+        self.vin_app.selected_provider, self.vin_app.selected_model = "openrouter", "acme/coder"
+        self.buffer = Buffer(accept_handler=self.vin_app.accept_input)
+
+    def press_enter(self, text: str) -> None:
+        self.buffer.text = text
+        with set_app(Application(output=DummyOutput())):
+            self.buffer.validate_and_handle()
+
+    def test_spacing_and_capitals_still_run_the_command(self) -> None:
+        for typed, command in (("/model ", "/model"), (" /MODEL", "/model"), ("/Help\n", "/help"),
+                               ("/RENAME My Title", "/rename My Title"), ("/model add  deep", "/model add  deep"),
+                               ("/quit", "/quit")):
+            with self.subTest(typed=typed):
+                self.press_enter(typed)
+                self.assertEqual(self.vin_app.submitted.get_nowait(), command)
+                self.assertEqual(list(self.vin_app.queued_prompts), [], "Nothing goes to the model.")
+
+    def test_a_mistyped_command_is_caught_and_kept_for_fixing(self) -> None:
+        self.press_enter("/mdoel")
+        self.assertEqual(self.buffer.text, "/mdoel")
+        notice, = self.vin_app.transcript
+        assert isinstance(notice["content"], Text)
+        self.assertEqual(notice["content"].plain, "Unknown command /mdoel · /help for commands")
+        bold = [notice["content"].plain[span.start:span.end] for span in notice["content"].spans if span.style == "bold"]
+        self.assertEqual(bold, ["/help"])
+        self.assertTrue(self.vin_app.submitted.empty())
+        self.assertEqual(list(self.vin_app.queued_prompts), [])
+
+    def test_paths_and_sentences_starting_with_a_slash_go_to_the_model(self) -> None:
+        for text in ("/tmp/a.py what is this", "/Users/kevin/x.py", "/help me fix this bug"):
+            with self.subTest(text=text):
+                self.vin_app.queued_prompts.clear()
+                self.press_enter(text)
+                self.assertEqual(list(self.vin_app.queued_prompts), [text])
+        self.assertEqual(self.vin_app.transcript, [])
+
+    def test_help_and_completion_list_every_command_from_one_place(self) -> None:
+        from vin.tui.constants import COMMANDS
+
+        help_text = self.vin_app.handle_command("/help")
+        assert isinstance(help_text, Markdown)
+        for name, description in COMMANDS.items():
+            self.assertIn(f"- `{name}` - {description}", help_text.markup)
+        self.assertIn("/quit", COMMANDS)
+        self.vin_app.header = Markdown("Vin")
+        with create_app_session(input=DummyInput(), output=DummyOutput()):
+            build_workspace(self.vin_app)
+        completer = cast(SessionCompleter, self.vin_app.session.completer)
+        words = completer.commands
+        assert isinstance(words, WordCompleter)
+        self.assertEqual(list(cast(list[str], words.words)), list(COMMANDS))
+        self.assertEqual(words.meta_dict, COMMANDS)
 
 
 class InterruptAndExitKeyTests(unittest.TestCase):

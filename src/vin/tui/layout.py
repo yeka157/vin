@@ -21,6 +21,7 @@ from prompt_toolkit.styles import Style
 
 from vin.tui.bindings import create_bindings
 from vin.tui.completion import SessionCompleter
+from vin.tui.constants import COMMANDS
 from vin.tui.subagents import panel_text
 
 if TYPE_CHECKING:
@@ -52,39 +53,7 @@ def build_workspace(app: "VinApp") -> None:
         refresh_interval=0.1,
         completer=SessionCompleter(
             app.project_dir,
-            WordCompleter(
-                [
-                    "/help",
-                    "/user",
-                    "/login",
-                    "/logout",
-                    "/exit",
-                    "/clear",
-                    "/model",
-                    "/resume",
-                    "/rename",
-                    "/compact",
-                    "/settings",
-                    "/tasks",
-                    "/mcp",
-                ],
-                meta_dict={
-                    "/help": "Show commands",
-                    "/clear": "Start new session with empty context",
-                    "/model": "Set the AI model",
-                    "/resume": "Resume a saved conversation",
-                    "/rename": "Rename the current conversation",
-                    "/user": "Show current account",
-                    "/compact": "Compact the conversation context",
-                    "/login": "Sign in with ChatGPT or an OpenRouter API key",
-                    "/logout": "Sign out",
-                    "/exit": "Exit Vin",
-                    "/settings": "Subagent settings",
-                    "/tasks": "Open a subagent from this conversation",
-                    "/mcp": "Show MCP servers",
-                },
-                sentence=True,
-            ),
+            WordCompleter(list(COMMANDS), meta_dict=COMMANDS, sentence=True),
         ),
         complete_while_typing=True,
     )

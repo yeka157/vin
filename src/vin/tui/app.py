@@ -48,7 +48,13 @@ from vin.tui import (
     turns,
 )
 from vin.tui.clipboard import copy_to_clipboard
-from vin.tui.constants import PROVIDER_LABELS, is_command
+from vin.tui.constants import (
+    COMMANDS,
+    PROVIDER_LABELS,
+    is_command,
+    is_unknown_command,
+    normalize_command,
+)
 from vin.tui.layout import build_workspace
 from vin.tui.menus import task_is_cancelling
 from vin.tui.model_picker import ModelPicker
@@ -222,8 +228,20 @@ class VinApp:
 
     def accept_input(self, buffer: Buffer) -> bool:
         text = buffer.text
-        if is_command(text):
-            self.submitted.put_nowait(text)
+        command = normalize_command(text)
+        if command is not None:
+            self.submitted.put_nowait(command)
+        elif is_unknown_command(text):
+            self.transcript.append(
+                {
+                    "role": "notice",
+                    "content": Text.assemble(
+                        f"Unknown command {text.strip()} · ", ("/help", "bold"), " for commands"
+                    ),
+                }
+            )
+            self.app.invalidate()
+            return True
         elif self.selected_model is None and text.strip():
             notice: TranscriptEntry = {
                 "role": "notice",
@@ -500,21 +518,10 @@ class VinApp:
         elif text == "/help":
             return Markdown(
                 "**Commands**\n\n"
-                "- `/help` - Show commands\n"
-                "- `/user` - Show current account\n"
-                "- `/clear` - Start new session with empty context\n"
-                "- `/resume [title-or-id]` - Resume a saved conversation\n"
-                "- `/rename <name>` - Rename the current conversation\n"
-                "- `/model` - Set the AI model\n"
-                "- `/model add [search]` - Add an OpenRouter model\n"
-                "- `/model remove` - Remove an OpenRouter model\n"
-                "- `/compact` - Compact the conversation context\n"
-                "- `/settings` - Manage settings\n"
-                "- `/tasks` - View tasks from this conversation\n"
-                "- `/mcp` - Show MCP servers and their tools\n"
-                "- `/login` - Sign in with ChatGPT or an OpenRouter API key\n"
-                "- `/logout` - Sign out of ChatGPT or remove the OpenRouter key\n"
-                "- `/quit` or `/exit` - leave Vin"
+                + "\n".join(
+                    f"- `{name}` - {description}"
+                    for name, description in COMMANDS.items()
+                )
             )
         elif text == "/user":
             lines: list[str] = []

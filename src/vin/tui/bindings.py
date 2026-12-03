@@ -9,7 +9,7 @@ from prompt_toolkit.key_binding.key_processor import KeyPressEvent
 from prompt_toolkit.keys import Keys
 from rich.text import Text
 
-from vin.tui.constants import is_command
+from vin.tui.constants import is_command, normalize_command
 from vin.tui.transcript import format_duration
 from vin.types.transcript import TranscriptEntry
 
@@ -100,7 +100,7 @@ def create_bindings(app: "VinApp") -> KeyBindings:
                     app.choices.current_value if app.choices is not None else None
                 )
         elif not app.loading_model:
-            if text == "/compact" and not idle:
+            if normalize_command(text) == "/compact" and not idle:
                 notice: TranscriptEntry = {
                     "role": "notice",
                     "content": "Finish or cancel the current work before compacting.",
