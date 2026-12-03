@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, cast
 from vin.agent import CONTEXT_FULL, context_too_long, run_reply
 from vin.provider.events import make_senders
 from vin.types.agent import Complete, Outcome
+from vin.types.data import is_record
 from vin.types.events import EventSender, ReplyEvent
 from vin.types.history import History
 
@@ -77,6 +78,12 @@ def error_message(
                 and secret.strip() not in value
             ):
                 message += f" {label}={value}."
+        body = cast(object, error.body)
+        detail = body.get("message") if is_record(body) else None
+        if isinstance(detail, str):
+            reason = " ".join(detail.split())[:200]
+            if reason and secret.strip() not in reason:
+                message += f" {reason}"
         return ("rate_limit" if status == 429 else "error", message)
     if isinstance(error, openai.APIConnectionError):
         return ("error", f"Could not connect to {name}. Please try again.")

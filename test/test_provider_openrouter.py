@@ -307,7 +307,12 @@ class OpenRouterStreamTests(unittest.TestCase):
 
     def test_a_plain_bad_request_keeps_the_generic_message(self) -> None:
         events = self.run_stream([(400, {"error": {"code": 400, "message": "Invalid tool schema"}})])
-        self.assertEqual(events, [("error", "OpenRouter request failed (HTTP 400).")])
+        self.assertEqual(events, [("error", "OpenRouter request failed (HTTP 400). Invalid tool schema")])
+
+    def test_a_batch_model_says_why_it_failed(self) -> None:
+        reason = ":batch models cannot be used with the chat/completions endpoint"
+        events = self.run_stream([(404, {"error": {"code": 404, "message": reason}})])
+        self.assertEqual(events, [("error", f"OpenRouter request failed (HTTP 404). {reason}")])
 
     def test_a_transient_failure_is_retried_and_the_turn_completes(self) -> None:
         failures: list[Fixture] = [

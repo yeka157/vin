@@ -124,7 +124,7 @@ class ErrorMessageTests(unittest.TestCase):
             (openai.APIConnectionError(request=request), "Could not connect to Fake. Please try again."),
             (openai.APIError("stream broke", request, body=None), "Fake response did not complete. Please try again."),
             (RuntimeError(SECRET), "Fake request failed. Please try again."),
-            (status_error(500), "Fake request failed (HTTP 500)."),
+            (status_error(500), "Fake request failed (HTTP 500). bad"),
         ]
         for error, message in cases:
             with self.subTest(error=type(error).__name__):
@@ -134,7 +134,7 @@ class ErrorMessageTests(unittest.TestCase):
         statuses: dict[int, Outcome] = {402: ("error", "Out of credits.")}
         self.assertEqual(error_message(status_error(402), "Fake", SECRET, statuses), ("error", "Out of credits."))
         self.assertEqual(error_message(status_error(429), "Fake", SECRET, {}),
-                         ("rate_limit", "Fake request failed (HTTP 429)."))
+                         ("rate_limit", "Fake request failed (HTTP 429). bad"))
 
     def test_too_long_conversation_beats_provider_statuses(self) -> None:
         error = status_error(400, "context_length_exceeded")
@@ -142,11 +142,29 @@ class ErrorMessageTests(unittest.TestCase):
 
     def test_safe_codes_are_shown_but_secrets_and_repeated_statuses_are_not(self) -> None:
         self.assertEqual(error_message(status_error(400, "invalid_value"), "Fake", SECRET, {})[1],
-                         "Fake request failed (HTTP 400). code=invalid_value.")
+                         "Fake request failed (HTTP 400). code=invalid_value. bad")
         for code in (SECRET, "400", "bad\ncode", 400):
             with self.subTest(code=code):
                 self.assertEqual(error_message(status_error(400, code), "Fake", SECRET, {})[1],
-                                 "Fake request failed (HTTP 400).")
+                                 "Fake request failed (HTTP 400). bad")
+
+    def test_the_providers_own_reason_is_shown_on_one_line_without_secrets(self) -> None:
+        batch = ":batch models cannot be used with the chat/completions endpoint"
+        cases: list[tuple[openai.APIStatusError, str]] = [
+            (status_error(404, message=batch), f"Fake request failed (HTTP 404). {batch}"),
+            (status_error(404, message="line one\n\tline   two"), "Fake request failed (HTTP 404). line one line two"),
+            (status_error(404, message="x" * 500), "Fake request failed (HTTP 404). " + "x" * 200),
+            (status_error(404, message=f"bad key {SECRET}"), "Fake request failed (HTTP 404)."),
+            (status_error(404, message="   "), "Fake request failed (HTTP 404)."),
+        ]
+        for error, message in cases:
+            with self.subTest(message=message[:50]):
+                self.assertEqual(error_message(error, "Fake", SECRET, {})[1], message)
+        request = httpx2.Request("POST", "https://example.test/v1")
+        for body in (None, "plain text", {"message": 5}):
+            with self.subTest(body=body):
+                error = openai.APIStatusError("x", response=httpx2.Response(404, request=request), body=body)
+                self.assertEqual(error_message(error, "Fake", SECRET, {})[1], "Fake request failed (HTTP 404).")
 
 
 if __name__ == "__main__":
