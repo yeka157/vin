@@ -1,6 +1,13 @@
 """Events a model run sends from the worker thread to the UI."""
 
-from typing import Literal, NotRequired, Protocol, TypedDict, overload, runtime_checkable
+from typing import (
+    Literal,
+    NotRequired,
+    Protocol,
+    TypedDict,
+    overload,
+    runtime_checkable,
+)
 
 from vin.types.history import History
 
@@ -19,6 +26,8 @@ class ToolStarted(TypedDict):
 
 
 type TextEventKind = Literal["text", "tool_diff", "error", "rate_limit"]
+
+
 class ToolEnded(TypedDict):
     """Sent when a tool call ends: the output the model sees."""
 
@@ -46,11 +55,14 @@ class EventSender(Protocol):
     @overload
     def __call__(self, kind: TextEventKind, value: str, /) -> None: ...
     @overload
-    def __call__(self, kind: ToolEventKind, value: ToolStarted | ToolEnded | str, /) -> None: ...
+    def __call__(
+        self, kind: ToolEventKind, value: ToolStarted | ToolEnded | str, /
+    ) -> None: ...
     @overload
     def __call__(self, kind: Literal["usage"], value: TokenUsage, /) -> None: ...
     @overload
     def __call__(self, kind: Literal["complete"], value: History | None, /) -> None: ...
+
     @overload
     def __call__(self, kind: Literal["progress"], value: History, /) -> None: ...
 
