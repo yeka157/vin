@@ -5,11 +5,14 @@ import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import cast
 import unittest
 from unittest.mock import patch
 
 from vin.sessions import claude_code
-from vin.sessions.claude_code import claude_code_sessions, project_slug
+from vin.agent import SUMMARY_PREFIX
+from vin.sessions.claude_code import claude_code_history, claude_code_sessions, project_slug
+from vin.types.history import History, ProviderItem
 from vin.types.sessions import ForeignSession
 
 
@@ -42,7 +45,7 @@ class ClaudeCodeSessionListTests(unittest.TestCase):
 
     def test_the_slug_matches_claude_codes_folder_names(self) -> None:
         self.assertEqual(project_slug(Path("/Users/kevin/Repository/vin")), "-Users-kevin-Repository-vin")
-        self.assertEqual(project_slug(self.project), str(self.project).replace("/", "-").replace(".", "-"))
+        self.assertEqual(project_slug(self.project / "a_b.c d"), project_slug(self.project) + "-a-b-c-d")
 
     def test_sessions_are_listed_newest_first_with_id_path_title_and_date(self) -> None:
         old = self.write("aaa", [prompt("fix the login bug", self.cwd)], mtime=1_700_000_000)
@@ -148,6 +151,152 @@ class ClaudeCodeSessionListTests(unittest.TestCase):
         before = {path.name: path.stat().st_mtime_ns for path in self.folder.iterdir()}
         _ = self.sessions()
         self.assertEqual({path.name: path.stat().st_mtime_ns for path in self.folder.iterdir()}, before)
+
+
+class ClaudeCodeHistoryTests(unittest.TestCase):
+    def setUp(self) -> None:
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.project = Path(temporary.name).resolve() / "repo"
+        self.project.mkdir()
+        self.path = Path(temporary.name) / "s.jsonl"
+        self.records: list[dict[str, object]] = []
+
+    def add(self, kind: str, content: object, parent: str | None = "auto", **extra: object) -> str:
+        uuid = f"u{len(self.records)}"
+        if parent == "auto":
+            parent = cast(str, self.records[-1]["uuid"]) if self.records else None
+        self.records.append({"type": kind, "uuid": uuid, "parentUuid": parent, "cwd": str(self.project),
+                             "message": {"role": kind, "content": content}, **extra})
+        return uuid
+
+    def use(self, call_id: str, name: str, args: dict[str, object]) -> str:
+        return self.add("assistant", [{"type": "tool_use", "id": call_id, "name": name, "input": args}])
+
+    def result(self, call_id: str, content: object) -> str:
+        return self.add("user", [{"type": "tool_result", "tool_use_id": call_id, "content": content}])
+
+    def history(self, extra: str = "") -> History:
+        lines = [json.dumps(record) for record in self.records]
+        _ = self.path.write_text("\n".join(lines) + "\n" + extra, encoding="utf-8")
+        return claude_code_history(self.path, self.project)
+
+    def test_prompts_replies_and_mapped_tools_become_vin_history(self) -> None:
+        file = str(self.project / "src" / "a.py")
+        _ = self.add("user", "fix the bug")
+        _ = self.add("assistant", [{"type": "thinking", "thinking": "secret", "signature": "sig"},
+                                   {"type": "text", "text": "Looking."}])
+        _ = self.use("t1", "Read", {"file_path": file, "offset": 3, "limit": 9})
+        _ = self.result("t1", "1: x = 1")
+        _ = self.use("t2", "Edit", {"file_path": file, "old_string": "1", "new_string": "2", "replace_all": True})
+        _ = self.result("t2", [{"type": "text", "text": "edited"}])
+        _ = self.use("t3", "Bash", {"command": "make test", "timeout": 60000, "description": "run"})
+        _ = self.result("t3", "ok")
+        _ = self.use("t4", "Write", {"file_path": "/elsewhere/b.txt", "content": "hi"})
+        _ = self.result("t4", "written")
+        _ = self.use("t5", "WebFetch", {"url": "https://x.test", "prompt": "summarize"})
+        _ = self.result("t5", "page")
+        _ = self.use("t6", "WebSearch", {"query": "q", "allowed_domains": ["a"]})
+        _ = self.result("t6", "hits")
+        _ = self.use("t7", "Agent", {"description": "look", "prompt": "find x", "subagent_type": "Explore"})
+        _ = self.result("t7", "found")
+        _ = self.use("t8", "mcp__srv__do", {"a": 1})
+        _ = self.result("t8", "done")
+        _ = self.add("assistant", [{"type": "text", "text": "Fixed."}])
+
+        def call(call_id: str, name: str, args: dict[str, object], output: str) -> list[ProviderItem]:
+            return [{"type": "function_call", "call_id": call_id, "name": name, "arguments": json.dumps(args)},
+                    {"type": "function_call_output", "call_id": call_id, "output": output}]
+
+        self.assertEqual(self.history(), [
+            {"role": "user", "content": "fix the bug"},
+            reply("Looking."),
+            *call("t1", "read", {"path": "src/a.py", "offset": 3, "limit": 9}, "1: x = 1"),
+            *call("t2", "edit", {"path": "src/a.py", "old_text": "1", "new_text": "2"}, "edited"),
+            *call("t3", "bash", {"command": "make test"}, "ok"),
+            *call("t4", "write", {"path": "/elsewhere/b.txt", "content": "hi"}, "written"),
+            *call("t5", "web_fetch", {"url": "https://x.test"}, "page"),
+            *call("t6", "web_search", {"query": "q"}, "hits"),
+            *call("t7", "task", {"description": "look", "prompt": "find x"}, "found"),
+            *call("t8", "mcp__srv__do", {"a": 1}, "done"),
+            reply("Fixed."),
+        ])
+
+    def test_an_unmapped_tool_becomes_a_note_with_its_result(self) -> None:
+        _ = self.add("user", "ask me")
+        _ = self.use("t1", "AskUserQuestion", {"question": "which?"})
+        _ = self.result("t1", "x" * 2000)
+        _ = self.use("t2", "Skill", {"skill": "tdd"})
+        history = self.history()
+        self.assertEqual(history[1:], [
+            reply('Ran AskUserQuestion({"question": "which?"}) in Claude Code: ' + "x" * 500),
+            reply('Ran Skill({"skill": "tdd"}) in Claude Code: no result.'),
+        ])
+        self.assertNotIn("function_call", json.dumps(history), "Vin is never shown a tool it lacks.")
+
+    def test_a_call_without_a_result_is_closed_and_a_result_without_a_call_is_dropped(self) -> None:
+        _ = self.add("user", "go")
+        _ = self.result("ghost", "orphan output")
+        _ = self.use("t1", "Bash", {"command": "sleep 100"})
+        history = self.history()
+        self.assertEqual(history[-1], {"type": "function_call_output", "call_id": "t1",
+                                       "output": "Not run: the turn was interrupted."})
+        self.assertNotIn("orphan output", json.dumps(history))
+
+    def test_images_become_a_placeholder_and_long_results_are_cut(self) -> None:
+        _ = self.add("user", [{"type": "image", "source": {"type": "base64", "data": "AAAA"}},
+                              {"type": "text", "text": "what is this?"}])
+        _ = self.use("t1", "Read", {"file_path": str(self.project / "big.txt")})
+        _ = self.result("t1", [{"type": "text", "text": "y" * 100_000}, {"type": "image", "source": {"type": "url"}},
+                               {"type": "tool_reference", "tool_name": "x"}])
+        history = self.history()
+        self.assertEqual(history[0], {"role": "user", "content": "[image omitted]\nwhat is this?"})
+        output = cast(str, history[-1]["output"])
+        self.assertIn("characters omitted", output)
+        self.assertTrue(output.endswith("[image omitted]"))
+        self.assertNotIn("AAAA", json.dumps(history))
+
+    def test_compaction_starts_from_the_summary(self) -> None:
+        _ = self.add("user", "old prompt")
+        _ = self.add("assistant", [{"type": "text", "text": "old reply"}])
+        boundary = len(self.records)
+        self.records.append({"type": "system", "subtype": "compact_boundary", "uuid": "b", "parentUuid": None})
+        _ = self.add("user", "We fixed login.", parent="b", isCompactSummary=True)
+        _ = self.add("user", "now tests")
+        self.assertEqual(self.records[boundary]["uuid"], "b")
+        self.assertEqual(self.history(), [
+            {"role": "user", "content": SUMMARY_PREFIX + "We fixed login."},
+            {"role": "user", "content": "now tests"},
+        ])
+
+    def test_only_the_branch_ending_at_the_last_message_is_kept(self) -> None:
+        root = self.add("user", "start")
+        _ = self.add("assistant", [{"type": "text", "text": "abandoned"}])
+        _ = self.add("assistant", [{"type": "text", "text": "kept"}], parent=root)
+        _ = self.add("assistant", [{"type": "text", "text": "subagent"}], isSidechain=True)
+        self.records.append({"type": "custom-title", "customTitle": "t"})
+        self.assertEqual(self.history(), [{"role": "user", "content": "start"}, reply("kept")])
+
+    def test_meta_wrapped_and_error_records_are_dropped(self) -> None:
+        _ = self.add("user", "<command-name>/model</command-name>")
+        _ = self.add("user", "Caveat: ignore", isMeta=True)
+        _ = self.add("user", [{"type": "text", "text": "<system-reminder>x</system-reminder>"}])
+        _ = self.add("user", "real")
+        _ = self.add("assistant", [{"type": "text", "text": "API Error: 500"}], isApiErrorMessage=True)
+        _ = self.add("assistant", [{"type": "text", "text": "  "}, "junk", {"type": "tool_use", "id": 5}])
+        self.assertEqual(self.history(), [{"role": "user", "content": "real"}])
+
+    def test_bad_lines_loops_and_empty_files_do_not_crash(self) -> None:
+        _ = self.add("user", "hi")
+        self.records[0]["parentUuid"] = "u1"
+        _ = self.add("assistant", [{"type": "text", "text": "hello"}])
+        self.assertEqual(self.history(extra="{broken\n[]\n"), [{"role": "user", "content": "hi"}, reply("hello")])
+        self.records.clear()
+        self.assertEqual(self.history(), [])
+
+
+def reply(text: str) -> ProviderItem:
+    return {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": text}]}
 
 
 if __name__ == "__main__":
