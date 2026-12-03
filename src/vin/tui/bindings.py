@@ -304,7 +304,9 @@ def create_bindings(app: "VinApp") -> KeyBindings:
         app.transcript_control.move_focus(1)
         event.app.invalidate()
 
-    @bindings.add("escape", filter=Condition(lambda: app.install_cancel is not None), eager=True)
+    @bindings.add(
+        "escape", filter=Condition(lambda: app.install_cancel is not None), eager=True
+    )
     def cancel_install(event: KeyPressEvent) -> None:
         if app.install_cancel is not None:
             app.install_cancel.set()
