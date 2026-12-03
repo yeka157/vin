@@ -88,3 +88,11 @@ class SessionRecord(TypedDict):
     transcript: list[EncodedEntry]
     active_turn: ActiveTurn | None
     subagents: NotRequired[list[SavedSubagent]]
+
+
+class ForeignSession(TypedDict):
+    source: Literal["claude_code", "codex"]
+    id: str
+    path: str
+    title: str
+    updated_at: str  # ISO 8601, from the file's modification time
