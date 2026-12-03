@@ -59,6 +59,9 @@ def validate_session(record: object, project_dir: Pathish) -> None:
     if not isinstance(name, str) or not name.strip() or len(name) > 80:
         raise ValueError("Invalid session name.")
 
+    if "imported_from" in record and not isinstance(record["imported_from"], str):
+        raise ValueError("Invalid import source.")
+
     timestamps: list[datetime] = []
 
     for field in ("created_at", "updated_at"):

@@ -11,6 +11,13 @@ from vin.sessions.records import snapshot_session
 from vin.sessions.recovery import restore_session
 from vin.sessions.storage import list_sessions, load_session, save_session
 from vin.tui.subagents import restore_subagents
+from vin.types.sessions import ForeignSession
+from vin.sessions.foreign import (
+    SOURCE_NAMES,
+    foreign_sessions,
+    import_key,
+    import_session,
+)
 
 if TYPE_CHECKING:
     from vin.tui.app import VinApp
@@ -63,6 +70,7 @@ def checkpoint_session(owner: "VinApp", *, force: bool = False) -> bool:
 async def resume_conversation(owner: "VinApp", query: str | None = None) -> str | None:
     records = list_sessions(owner.project_dir)
     query = (query or "").strip()
+    foreign: list[ForeignSession] = []
 
     if query:
         matches = [record for record in records if record["id"] == query] or [
@@ -76,7 +84,13 @@ async def resume_conversation(owner: "VinApp", query: str | None = None) -> str 
             )
         selected_id = matches[0]["id"]
     else:
-        if not records:
+        imported = {record.get("imported_from") for record in records}
+        foreign = [
+            session
+            for session in await asyncio.to_thread(foreign_sessions, owner.project_dir)
+            if import_key(session) not in imported
+        ]
+        if not records and not foreign:
             return "No saved conversations for this project."
 
         options = [
@@ -85,6 +99,13 @@ async def resume_conversation(owner: "VinApp", query: str | None = None) -> str 
                 f"{record['name']} · {record['updated_at']} · {record['id'][:8]}",
             )
             for record in records
+        ]
+        options += [
+            (
+                import_key(session),
+                f"{session['title']} · {session['updated_at']} · {SOURCE_NAMES[session['source']]}",
+            )
+            for session in foreign
         ]
         try:
             selected_id = await owner.choose_inline(
@@ -96,6 +117,14 @@ async def resume_conversation(owner: "VinApp", query: str | None = None) -> str 
             if task is not None and task.cancelling():
                 raise
             return
+
+    chosen = next(
+        (session for session in foreign if import_key(session) == selected_id), None
+    )
+    if chosen is not None:
+        selected_id = (
+            await asyncio.to_thread(import_session, owner.project_dir, chosen)
+        )["id"]
 
     record = load_session(owner.project_dir, selected_id)
     if record is None:
@@ -114,7 +143,11 @@ async def resume_conversation(owner: "VinApp", query: str | None = None) -> str 
     owner.last_session_checkpoint = None
     owner.session_save_error = None
     owner.transcript_control.scroll_to_bottom()
-    return f"Resumed: {record['name']}"
+    return (
+        f"Imported from {SOURCE_NAMES[chosen['source']]}: {record['name']}"
+        if chosen
+        else f"Resumed: {record['name']}"
+    )
 
 
 def rename_conversation(owner: "VinApp", name: object) -> str | None:

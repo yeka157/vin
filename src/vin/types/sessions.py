@@ -88,6 +88,7 @@ class SessionRecord(TypedDict):
     transcript: list[EncodedEntry]
     active_turn: ActiveTurn | None
     subagents: NotRequired[list[SavedSubagent]]
+    imported_from: NotRequired[str]
 
 
 class ForeignSession(TypedDict):
